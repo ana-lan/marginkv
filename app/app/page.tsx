@@ -1,16 +1,16 @@
 // app/app/page.tsx
 import Limitations from "@/components/Limitations";
 import Overview from "@/components/Overview";
+import Pareto from "@/components/Pareto";
 import Provenance from "@/components/Provenance";
 import ThemeToggle from "@/components/ThemeToggle";
-import QuantPareto from "@/components/QuantPareto";
 import StorageCalc from "@/components/StorageCalc";
 import Trace3 from "@/components/Trace3";
 import { REPO } from "@/lib/format";
 
 const NAV = [
   { id: "overview", label: "Overview" },
-  { id: "quant", label: "Quantization" },
+  { id: "pareto", label: "Storage vs. quality" },
   { id: "storage", label: "Storage" },
   { id: "serving", label: "Serving" },
   { id: "limitations", label: "Limitations" },
@@ -35,7 +35,7 @@ export default function Home() {
         </nav>
       </header>
       <Overview />
-      <QuantPareto />
+      <Pareto />
       <StorageCalc />
       <Trace3 />
       <Limitations />

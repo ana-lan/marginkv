@@ -1,9 +1,10 @@
 # scripts/14_export_app_data.py
 """Phase 9b: export small, view-shaped JSON for the results explorer app.
 
-Reads committed results only (results/metrics/{lora, quant, storage, trace_stats, vllm}.json)
-and writes app/data/{overview, quant, storage, trace3}.json. Every number on the site comes
-from these files. Each output carries provenance (source paths, sha256, source git commits).
+Reads committed results only (results/metrics/{lora, quant, storage, trace_stats, vllm,
+combined_summary, combined}.json) and writes app/data/{overview, quant, pareto, storage,
+trace3}.json. Every number on the site comes from these files. Each output carries
+provenance (source paths, sha256, source git commits).
 """
 import os
 
@@ -12,16 +13,18 @@ os.environ.setdefault("HF_HUB_OFFLINE", "1")
 import argparse
 import hashlib
 import json
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
 
 from marginkv.config import REPO_ROOT, load_config
+from marginkv.kv import prune as PR
 from marginkv.kv.pack import predicted_file_bytes
 from marginkv.kv.quant import FORMATS, GROUP
 from marginkv.utils.io import ensure_dir, load_json, run_info
 
-SOURCES = ("lora", "quant", "storage", "trace_stats", "vllm")
+SOURCES = ("lora", "quant", "storage", "trace_stats", "vllm", "combined_summary", "combined")
 DS_LABEL = {"scifact": "SciFact", "nfcorpus": "NFCorpus"}
 
 SYSTEMS = [  # (key in lora.json, label, note)
@@ -47,6 +50,20 @@ VERDICT_LABEL = {
     "within_1_point": "Within 1 point",
     "loss": "Loss",
 }
+
+# Pareto view (9b-final). Order = display order and dodge order on the chart.
+PRUNE_METHODS = [  # (id, label, note, diagnostic)
+    ("uniform", "Uniform", "evenly spaced doc tokens", False),
+    ("boundary", "Boundary", "first 4 + most recent tokens (StreamingLLM-style)", False),
+    ("attn_a", "Attention (a)", "attention the token receives from later doc tokens, length-normalized", False),
+    ("attn_b", "Attention (b)", "(a) weighted by absolute position", False),
+    ("random", "Random", "one seed per document", False),
+    ("attn_h2o", "H2O-style", "accumulated attention; diagnostic, never selected", True),
+]
+KIND_LABEL = {"quant": "Quantization", "prune": "Pruning", "combined": "Pruning + quantization"}
+KIND_COUNTS = {"quant": 6, "prune": 18, "combined": 2}
+HEADLINE_POINT = "c:uniform_r75_int4_kivi"
+SPOT_VIEW_BOTTOM = -0.035  # spot check only: the README figure's y view (component has its own constant)
 
 SETTINGS = [  # vLLM settings in display order
     ("qf", "Query-first (original model)"),
@@ -164,6 +181,113 @@ def export_quant(quant, storage, datasets):
     }
 
 
+def arm_point_id(arm, pts):
+    # Named comparisons in combined.json refer to arms by name, possibly tagged with their
+    # source phase (e.g. "p6:uniform_r25"); map them to point ids (q:/p:/c:).
+    if arm in pts:
+        return arm
+    name = arm.split(":", 1)[1] if ":" in arm else arm
+    hits = [pre + name for pre in ("c:", "p:", "q:") if pre + name in pts]
+    if len(hits) != 1:
+        raise KeyError(f"{arm} -> {hits}")
+    return hits[0]
+
+
+def point_text(pid, p, pm):
+    kind = p["kind"]
+    if kind == "quant":
+        fmt = pid.split(":", 1)[1]
+        label, _, note = FORMAT_INFO[fmt]
+        return label, note, fmt
+    pct = round(p["retention"] * 100)
+    m = pm[p["method"]]
+    if kind == "prune":
+        return f"{m[1]} {pct}%", f"{m[2]}; kept tokens stored in BF16", "bf16"
+    fmt = p["format"]
+    return f"{m[1]} {pct}% + {FORMAT_INFO[fmt][0]}", "prune first, then quantize the kept tokens", fmt
+
+
+def export_pareto(cs, comb, quant, datasets):
+    pm = {m[0]: m for m in PRUNE_METHODS}
+    assert set(pm) == set(PR.METHODS) | set(PR.DIAGNOSTIC_METHODS), sorted(pm)
+    d0 = datasets[0]
+    order = list(cs["datasets"][d0]["points"])
+    for ds in datasets:
+        assert list(cs["datasets"][ds]["points"]) == order, ds  # same points, same order
+        assert cs["datasets"][ds]["margin"] == quant["datasets"][ds]["margin"], ds
+    counts = Counter(cs["datasets"][d0]["points"][pid]["kind"] for pid in order)
+    assert dict(counts) == KIND_COUNTS, counts
+    assert HEADLINE_POINT in order
+
+    points = []
+    for pid in order:
+        p0 = cs["datasets"][d0]["points"][pid]
+        kind = p0["kind"]
+        label, note, fmt = point_text(pid, p0, pm)
+        by_ds = {}
+        for ds in datasets:
+            p = cs["datasets"][ds]["points"][pid]
+            if pid == "q:bf16":
+                assert abs(p.get("d_ndcg10") or 0.0) < 1e-12, p
+                row = {"d_ndcg10": 0.0, "ndcg10_ci": [0.0, 0.0], "d_mrr10": 0.0, "verdict": "baseline"}
+            else:
+                assert p["verdict"] in VERDICT_LABEL and p["verdict"] != "baseline", (pid, p["verdict"])
+                row = {"d_ndcg10": p["d_ndcg10"], "ndcg10_ci": list(p["ndcg10_ci"]),
+                       "d_mrr10": p["d_mrr10"], "verdict": p["verdict"]}
+            row.update({
+                "mib_per_doc": p["mib_per_doc"],
+                "ratio_vs_bf16": p["ratio_vs_bf16"],
+                "corpus_gib": p["corpus_gib"],
+                "point_frontier": bool(p["point_frontier"]),
+            })
+            if kind == "quant" and pid != "q:bf16":  # cross-check against the Phase 5 metrics file
+                f = quant["datasets"][ds]["formats"][fmt]
+                assert abs(f["vs_bf16"]["delta_ndcg@10"] - row["d_ndcg10"]) < 1e-12, (ds, pid)
+                assert f["verdict"] == row["verdict"], (ds, pid)
+            by_ds[ds] = row
+        points.append({
+            "id": pid,
+            "kind": kind,
+            "label": label,
+            "note": note,
+            "method": None if kind == "quant" else p0["method"],
+            "retention": None if kind == "quant" else float(p0["retention"]),
+            "format": fmt,
+            "diagnostic": bool(p0.get("diagnostic", False)),
+            "headline": pid == HEADLINE_POINT,
+            "by_ds": by_ds,
+        })
+
+    named = {}
+    for ds in datasets:
+        pts = cs["datasets"][ds]["points"]
+        named[ds] = {}
+        for name, c in comb["datasets"][ds]["named"].items():
+            a, b = arm_point_id(c["a"], pts), arm_point_id(c["b"], pts)
+            row = {"a": a, "b": b, **comparison(c)}
+            # paired mean of (b - a) equals the difference of the two points' deltas vs BF16
+            derived = (pts[b].get("d_ndcg10") or 0.0) - (pts[a].get("d_ndcg10") or 0.0)
+            assert abs(derived - row["d_ndcg10"]) < 1e-9, (ds, name, derived, row["d_ndcg10"])
+            named[ds][name] = row
+
+    frontier = {}
+    for arm, f in cs["frontier"].items():
+        pid = arm_point_id(arm, cs["datasets"][d0]["points"])
+        frontier[pid] = {"label": f["label"], "n_smaller": int(f["n_smaller"]), "vacuous": bool(f["vacuous"])}
+
+    return {
+        "margin": {ds: cs["datasets"][ds]["margin"] for ds in datasets},
+        "num_queries": {ds: cs["datasets"][ds]["num_queries"] for ds in datasets},
+        "baseline": {ds: metrics(quant["datasets"][ds]["baseline"]["mean"]) for ds in datasets},
+        "verdict_labels": VERDICT_LABEL,
+        "kinds": [{"id": k, "label": v} for k, v in KIND_LABEL.items()],
+        "prune_methods": [{"id": m[0], "label": m[1], "diagnostic": m[3]} for m in PRUNE_METHODS],
+        "points": points,
+        "named": named,
+        "frontier": frontier,
+    }
+
+
 def export_storage(storage, datasets, layers=28, heads=8, head_dim=128):
     sd = {ds: storage["datasets"][ds] for ds in datasets}
     shared_len = sd[datasets[0]]["shared_len"]
@@ -223,7 +347,6 @@ def export_trace3(vllm, trace_stats, datasets):
     out = {}
     for ds in datasets:
         rep = vllm["trace3_repeats"][ds]
-        t3 = trace_stats["datasets"][ds]["traces"]["t3"]["repeats"]
         by_setting = {}
         for s, _ in SETTINGS:
             h = vllm["trace3_headline"][ds][s]
@@ -284,6 +407,8 @@ def main():
     views = {
         "overview": (["lora"], export_overview(data["lora"], datasets)),
         "quant": (["quant", "storage"], export_quant(data["quant"], data["storage"], datasets)),
+        "pareto": (["combined_summary", "combined", "quant"],
+                   export_pareto(data["combined_summary"], data["combined"], data["quant"], datasets)),
         "storage": (["storage"], export_storage(data["storage"], datasets)),
         "trace3": (["vllm", "trace_stats"], export_trace3(data["vllm"], data["trace_stats"], datasets)),
     }
@@ -297,6 +422,23 @@ def main():
         k = q[HEADLINE_FORMAT]["by_ds"][ds]
         print(f"[quant] {ds}: int4_kivi nDCG {k['ndcg10']:.4f} d {k['d_ndcg10']:+.4f} "
               f"{k['mib_per_doc']:.2f} MiB/doc {k['ratio_vs_bf16']:.2f}x verdict {k['verdict']}")
+    pv = views["pareto"][1]
+    pts = {p["id"]: p for p in pv["points"]}
+    for ds in datasets:
+        rows = [(pid, p["by_ds"][ds]) for pid, p in pts.items()]
+        below = [pid for pid, r in rows if r["d_ndcg10"] < SPOT_VIEW_BOTTOM]
+        low = min(rows, key=lambda t: t[1]["d_ndcg10"])
+        front = [pid for pid, r in rows if r["point_frontier"]]
+        print(f"[pareto] {ds}: {len(rows)} points, {len(below)} below {SPOT_VIEW_BOTTOM} "
+              f"(lowest {low[0]} {low[1]['d_ndcg10']:+.4f}); point frontier {front}")
+        for pid in ("q:int4_kivi", "p:uniform_r75", "p:attn_b_r25", HEADLINE_POINT, "c:uniform_r75_fp8_tensor"):
+            r = pts[pid]["by_ds"][ds]
+            print(f"[pareto] {ds}: {pid:<26} {r['mib_per_doc']:6.2f} MiB {r['ratio_vs_bf16']:.2f}x "
+                  f"d {r['d_ndcg10']:+.4f} [{r['ndcg10_ci'][0]:+.4f}, {r['ndcg10_ci'][1]:+.4f}] {r['verdict']}")
+        for name, n in pv["named"][ds].items():
+            print(f"[pareto] {ds}: named {name}: {n['b']} - {n['a']} = {n['d_ndcg10']:+.4f} "
+                  f"[{n['ndcg10_ci'][0]:+.4f}, {n['ndcg10_ci'][1]:+.4f}]")
+    print(f"[pareto] frontier rule labels: {pv['frontier']}")
     st = views["storage"][1]
     for f in st["formats"]:
         print(f"[storage] {f['id']:<10} a {f['a_bytes']:>8.0f} B  b {f['b_bytes_per_token']:>8.1f} B/tok  "
