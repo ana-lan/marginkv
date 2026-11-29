@@ -25,7 +25,7 @@ from marginkv.kv.pack import predicted_file_bytes
 from marginkv.kv.quant import FORMATS, GROUP
 from marginkv.utils.io import ensure_dir, load_json, run_info
 
-SOURCES = ("lora", "quant", "storage", "trace_stats", "vllm", "combined_summary", "combined")
+SOURCES = ("lora", "quant", "storage", "trace_stats", "vllm", "combined_summary", "combined", "disk")
 DS_LABEL = {"scifact": "SciFact", "nfcorpus": "NFCorpus"}
 
 SYSTEMS = [  # (key in lora.json, label, note)
@@ -71,7 +71,14 @@ PRUNED_ARMS = [  # (point id in combined_summary, base format, label, note, head
     ("c:uniform_r75_fp8_tensor", "fp8_tensor", "75% pruning + FP8 per-tensor", "prune, then quantize the kept tokens", False),
     ("c:uniform_r75_int4_kivi", "int4_kivi", "75% pruning + INT4 KIVI", "prune, then quantize the kept tokens", True),
 ]
-SPOT_VIEW_BOTTOM = -0.035  # spot check only: the README figure's y view (component has its own constant)
+SPOT_VIEW_BOTTOM = -0.035
+
+# Disk view (9b-final): Table 6 order. Arm ids are the keys of disk.json["arms"].
+DISK_ARMS = [(f, FORMAT_INFO[f][0], FORMAT_INFO[f][2]) for f in FORMATS] + [
+    ("uniform_r75_fp8_tensor", "75% pruning + FP8 per-tensor", "prune, then quantize the kept tokens"),
+    ("uniform_r75_int4_kivi", "75% pruning + INT4 KIVI", "prune, then quantize the kept tokens"),
+]
+DISK_STAGES = ("read", "parse", "h2d", "decode")  # spot check only: the README figure's y view (component has its own constant)
 
 SETTINGS = [  # vLLM settings in display order
     ("qf", "Query-first (original model)"),
@@ -386,6 +393,46 @@ def export_storage(storage, cs, datasets, layers=28, heads=8, head_dim=128):
     }
 
 
+def export_disk(disk):
+    rec = disk["recompute_ms"]
+    assert set(disk["arms"]) == {a[0] for a in DISK_ARMS}, sorted(disk["arms"])
+    arms = []
+    for aid, label, note in DISK_ARMS:
+        a = disk["arms"][aid]
+        cold, warm = a["cold"], a["warm"]
+        ratio = cold["total"]["p50"] / rec["p50"]
+        assert abs(ratio - a["cold_over_recompute_p50"]) < 1e-9, (aid, ratio, a["cold_over_recompute_p50"])
+        arms.append({
+            "id": aid,
+            "label": label,
+            "note": note,
+            "n": a["n"],
+            "mib_per_doc": a["mib_per_doc_mean"],
+            "stage_mean": {st: cold[st]["mean"] for st in DISK_STAGES},
+            "stage_p50": {st: cold[st]["p50"] for st in DISK_STAGES},
+            "cold_p50": cold["total"]["p50"],
+            "cold_p95": cold["total"]["p95"],
+            "cold_mean": cold["total"]["mean"],
+            "warm_p50": warm["total"]["p50"],
+            "cold_over_recompute_p50": a["cold_over_recompute_p50"],
+            "warm_over_recompute_p50": a["warm_over_recompute_p50"],
+            "cold_mb_per_s_p50": a["cold_mb_per_s_p50"],
+            "resident_before_max": a["resident_before_max"],
+            "checks": a["checks"],
+        })
+    st = disk["settings"]
+    return {
+        "gpu": st.get("gpu"),
+        "n_docs": st.get("n_docs"),
+        "per_ds": st.get("per_ds"),
+        "eviction": st.get("eviction"),
+        "recompute": {k: rec[k] for k in ("n", "mean", "p50", "p95")},
+        "stages": list(DISK_STAGES),
+        "arms": arms,
+        "flags": disk.get("flags"),
+    }
+
+
 def export_trace3(vllm, trace_stats, datasets):
     cap = vllm["capacity"]
     blocks = {cap[s]["block_size"] for s, _ in SETTINGS}
@@ -459,6 +506,7 @@ def main():
         "storage": (["storage", "combined_summary"],
                     export_storage(data["storage"], data["combined_summary"], datasets)),
         "trace3": (["vllm", "trace_stats"], export_trace3(data["vllm"], data["trace_stats"], datasets)),
+        "disk": (["disk"], export_disk(data["disk"])),
     }
     for name, (src, body) in views.items():
         size = write({"provenance": provenance(src, paths, data, ri), **body}, out / f"{name}.json")
@@ -504,6 +552,15 @@ def main():
         rel = "  ".join(f"{k.split(':')[-1]} {v:+.2e}" for k, v in p["fit_rel_err"].items() if ":" in k)
         print(f"[storage] {p['id']}: corpus total from fit vs actual, worst rel err {worst:.2e}; pruned arms {rel}")
         assert worst < 1e-2, p["fit_rel_err"]
+    dk = views["disk"][1]
+    r = dk["recompute"]
+    print(f"[disk] {dk['gpu']}, {dk['n_docs']} docs; recompute p50 {r['p50']:.2f} ms, mean {r['mean']:.2f}; flags {dk['flags']}")
+    for a in dk["arms"]:
+        sm = a["stage_mean"]
+        print(f"[disk] {a['id']:<24} {a['mib_per_doc']:6.2f} MiB  cold p50 {a['cold_p50']:5.1f} (p95 {a['cold_p95']:5.1f})  "
+              f"warm {a['warm_p50']:5.1f}  {a['cold_over_recompute_p50']:.2f}x  stage means "
+              + " ".join(f"{k} {sm[k]:.1f}" for k in DISK_STAGES)
+              + f" = {sum(sm.values()):.1f}  resident max {a['resident_before_max']}  checks {a['checks']}")
     t3 = views["trace3"][1]
     for ds in datasets:
         d = t3["datasets"][ds]

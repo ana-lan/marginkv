@@ -6,6 +6,7 @@ import Provenance from "@/components/Provenance";
 import ThemeToggle from "@/components/ThemeToggle";
 import StorageCalc from "@/components/StorageCalc";
 import Trace3 from "@/components/Trace3";
+import DiskLoad from "@/components/DiskLoad";
 import { REPO } from "@/lib/format";
 
 const NAV = [
@@ -14,6 +15,7 @@ const NAV = [
   { id: "storage", label: "Storage" },
   { id: "serving", label: "Serving" },
   { id: "limitations", label: "Limitations" },
+  { id: "disk", label: "Disk" },
 ];
 
 export default function Home() {
@@ -37,6 +39,7 @@ export default function Home() {
       <Overview />
       <Pareto />
       <StorageCalc />
+      <DiskLoad />
       <Trace3 />
       <Limitations />
       <Provenance />

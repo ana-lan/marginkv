@@ -1,0 +1,310 @@
+{
+ "provenance": {
+  "exported_utc": "2026-11-29T23:16:06+00:00",
+  "export_git_commit": "8c7a113e9b522de94f8a3282a6059298e31b16de",
+  "export_git_dirty": true,
+  "sources": [
+   {
+    "path": "results/metrics/disk.json",
+    "sha256": "43688fee4ea9a2216092220bcf1037ae0a26b57abf2a111ef9e4766c217f1d96",
+    "git_commit": "b6751a47eae76fd7c640aae5c6db6a7195ff3527",
+    "timestamp_utc": "2026-11-28T21:25:32+00:00"
+   }
+  ]
+ },
+ "gpu": "NVIDIA GeForce RTX 4090",
+ "n_docs": 1000,
+ "per_ds": 500,
+ "eviction": "posix_fadvise",
+ "recompute": {
+  "n": 7936,
+  "mean": 44.18231876946177,
+  "p50": 34.43931246874854,
+  "p95": 93.80269004032016
+ },
+ "stages": [
+  "read",
+  "parse",
+  "h2d",
+  "decode"
+ ],
+ "arms": [
+  {
+   "id": "bf16",
+   "label": "BF16",
+   "note": "uncompressed baseline, shared prefix stored once",
+   "n": 1000,
+   "mib_per_doc": 26.35072664642334,
+   "stage_mean": {
+    "read": 31.912905261,
+    "parse": 14.830275023,
+    "h2d": 2.497058530105278,
+    "decode": 0.8985961126163602
+   },
+   "stage_p50": {
+    "read": 34.192532,
+    "parse": 19.755641500000003,
+    "h2d": 2.4440314737148583,
+    "decode": 0.836312014143914
+   },
+   "cold_p50": 57.37912152794108,
+   "cold_p95": 64.36896352275883,
+   "cold_mean": 50.13883492672164,
+   "warm_p50": 42.68631351930562,
+   "cold_over_recompute_p50": 1.6660936997510893,
+   "warm_over_recompute_p50": 1.2394647412906603,
+   "cold_mb_per_s_p50": 495.14860513301534,
+   "resident_before_max": 0.0,
+   "checks": {
+    "cpu_checked": 1000,
+    "cpu_exact": 1000,
+    "device_checked": 1000,
+    "device_exact": 1000,
+    "device_max_abs": 0.0
+   }
+  },
+  {
+   "id": "fp8_tensor",
+   "label": "FP8 per-tensor",
+   "note": "e4m3, one scale per tensor",
+   "n": 1000,
+   "mib_per_doc": 13.175774681091308,
+   "stage_mean": {
+    "read": 13.447514116999999,
+    "parse": 2.0183945170000004,
+    "h2d": 1.617451817728579,
+    "decode": 4.072881848434918
+   },
+   "stage_p50": {
+    "read": 13.954094999999999,
+    "parse": 2.0169465,
+    "h2d": 1.6117584891617298,
+    "decode": 4.031217482406646
+   },
+   "cold_p50": 21.691115902883112,
+   "cold_p95": 24.41770514771403,
+   "cold_mean": 21.156242300163495,
+   "warm_p50": 9.937761965156437,
+   "cold_over_recompute_p50": 0.6298359156433917,
+   "warm_over_recompute_p50": 0.28855866313168466,
+   "cold_mb_per_s_p50": 665.1134960472494,
+   "resident_before_max": 0.0,
+   "checks": {
+    "cpu_checked": 1000,
+    "cpu_exact": 1000,
+    "device_checked": 1000,
+    "device_exact": 1000,
+    "device_max_abs": 0.0
+   }
+  },
+  {
+   "id": "fp8_head",
+   "label": "FP8 per-head",
+   "note": "e4m3, one scale per KV head",
+   "n": 1000,
+   "mib_per_doc": 13.17652236175537,
+   "stage_mean": {
+    "read": 13.488992698,
+    "parse": 1.8867820860000002,
+    "h2d": 1.6181011002045125,
+    "decode": 4.040402983198874
+   },
+   "stage_p50": {
+    "read": 14.1353355,
+    "parse": 1.8926725,
+    "h2d": 1.606424048077315,
+    "decode": 3.94582498120144
+   },
+   "cold_p50": 21.585457079188885,
+   "cold_p95": 23.9824978785775,
+   "cold_mean": 21.034278867403387,
+   "warm_p50": 9.687832038225263,
+   "cold_over_recompute_p50": 0.6267679443013359,
+   "warm_over_recompute_p50": 0.28130155173731614,
+   "cold_mb_per_s_p50": 665.3921073956906,
+   "resident_before_max": 0.0,
+   "checks": {
+    "cpu_checked": 1000,
+    "cpu_exact": 1000,
+    "device_checked": 1000,
+    "device_exact": 1000,
+    "device_max_abs": 0.0
+   }
+  },
+  {
+   "id": "int8_tok",
+   "label": "INT8 per-token",
+   "note": "symmetric, one scale per head and token",
+   "n": 1000,
+   "mib_per_doc": 13.381544998168945,
+   "stage_mean": {
+    "read": 13.522574551,
+    "parse": 1.812146344,
+    "h2d": 1.5564821428852156,
+    "decode": 3.8842018679715693
+   },
+   "stage_p50": {
+    "read": 14.176779,
+    "parse": 1.893078,
+    "h2d": 1.5735540073364973,
+    "decode": 3.8367200177162886
+   },
+   "cold_p50": 21.566624941627772,
+   "cold_p95": 22.836203825119632,
+   "cold_mean": 20.775404905856785,
+   "warm_p50": 9.624561455872684,
+   "cold_over_recompute_p50": 0.6262211233513473,
+   "warm_over_recompute_p50": 0.27946439013863456,
+   "cold_mb_per_s_p50": 682.176186738933,
+   "resident_before_max": 0.0,
+   "checks": {
+    "cpu_checked": 1000,
+    "cpu_exact": 1000,
+    "device_checked": 1000,
+    "device_exact": 1000,
+    "device_max_abs": 0.0
+   }
+  },
+  {
+   "id": "int4_kivi",
+   "label": "INT4 KIVI",
+   "note": "keys per channel, values per token, groups of 32",
+   "n": 1000,
+   "mib_per_doc": 8.316208503723145,
+   "stage_mean": {
+    "read": 8.679524498,
+    "parse": 1.159040958,
+    "h2d": 1.1783033097162843,
+    "decode": 13.393379198969342
+   },
+   "stage_p50": {
+    "read": 8.967772,
+    "parse": 1.0896910000000002,
+    "h2d": 1.1816909536719322,
+    "decode": 13.127287442330271
+   },
+   "cold_p50": 24.48305051960364,
+   "cold_p95": 27.45381192950418,
+   "cold_mean": 24.410247964685624,
+   "warm_p50": 16.71335003429526,
+   "cold_over_recompute_p50": 0.7109041605235422,
+   "warm_over_recompute_p50": 0.48529859733586583,
+   "cold_mb_per_s_p50": 367.8806085430548,
+   "resident_before_max": 0.0,
+   "checks": {
+    "cpu_checked": 1000,
+    "cpu_exact": 1000,
+    "device_checked": 1000,
+    "device_exact": 1000,
+    "device_max_abs": 0.0
+   }
+  },
+  {
+   "id": "int4_tok",
+   "label": "INT4 per-token",
+   "note": "keys and values per token, groups of 32 (diagnostic)",
+   "n": 1000,
+   "mib_per_doc": 8.235126770019532,
+   "stage_mean": {
+    "read": 8.531614199,
+    "parse": 1.066923357,
+    "h2d": 1.1634243950247765,
+    "decode": 11.333546784124337
+   },
+   "stage_p50": {
+    "read": 8.9047,
+    "parse": 1.0909304999999998,
+    "h2d": 1.159530016593635,
+    "decode": 11.274735035840422
+   },
+   "cold_p50": 22.493140515475126,
+   "cold_p95": 23.55152694043603,
+   "cold_mean": 22.095508735149114,
+   "warm_p50": 14.802961515130878,
+   "cold_over_recompute_p50": 0.6531239709238157,
+   "warm_over_recompute_p50": 0.42982744003857837,
+   "cold_mb_per_s_p50": 402.6058194753731,
+   "resident_before_max": 0.0,
+   "checks": {
+    "cpu_checked": 1000,
+    "cpu_exact": 1000,
+    "device_checked": 1000,
+    "device_exact": 1000,
+    "device_max_abs": 0.0
+   }
+  },
+  {
+   "id": "uniform_r75_fp8_tensor",
+   "label": "75% pruning + FP8 per-tensor",
+   "note": "prune, then quantize the kept tokens",
+   "n": 1000,
+   "mib_per_doc": 9.892172264099122,
+   "stage_mean": {
+    "read": 10.356529219,
+    "parse": 1.273988609,
+    "h2d": 1.2300386595306918,
+    "decode": 3.9507532722782344
+   },
+   "stage_p50": {
+    "read": 10.488458,
+    "parse": 1.3065449999999998,
+    "h2d": 1.2340250541456044,
+    "decode": 3.8630739436484873
+   },
+   "cold_p50": 16.978907054080786,
+   "cold_p95": 18.238777604267554,
+   "cold_mean": 16.81130975980892,
+   "warm_p50": 8.025467005212485,
+   "cold_over_recompute_p50": 0.4930094661293849,
+   "warm_over_recompute_p50": 0.23303214930597352,
+   "cold_mb_per_s_p50": 640.7082207146873,
+   "resident_before_max": 0.0,
+   "checks": {
+    "cpu_checked": 1000,
+    "cpu_exact": 1000,
+    "device_checked": 1000,
+    "device_exact": 1000,
+    "device_max_abs": 0.0
+   }
+  },
+  {
+   "id": "uniform_r75_int4_kivi",
+   "label": "75% pruning + INT4 KIVI",
+   "note": "prune, then quantize the kept tokens",
+   "n": 1000,
+   "mib_per_doc": 6.26355712890625,
+   "stage_mean": {
+    "read": 6.817667057,
+    "parse": 0.9528956239999998,
+    "h2d": 0.9580239973729476,
+    "decode": 12.358275742270052
+   },
+   "stage_p50": {
+    "read": 7.05288,
+    "parse": 0.9047615,
+    "h2d": 0.9583309874869883,
+    "decode": 12.40130205405876
+   },
+   "cold_p50": 21.49194849239105,
+   "cold_p95": 22.789200996795504,
+   "cold_mean": 21.086862420642998,
+   "warm_p50": 15.350765050051333,
+   "cold_over_recompute_p50": 0.6240527743372812,
+   "warm_over_recompute_p50": 0.4457337835643834,
+   "cold_mb_per_s_p50": 319.98925586975355,
+   "resident_before_max": 0.0,
+   "checks": {
+    "cpu_checked": 1000,
+    "cpu_exact": 1000,
+    "device_checked": 1000,
+    "device_exact": 1000,
+    "device_max_abs": 0.0
+   }
+  }
+ ],
+ "flags": {
+  "eviction": [],
+  "eviction_unverified": [],
+  "device_exact": []
+ }
+}
