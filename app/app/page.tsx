@@ -13,9 +13,9 @@ const NAV = [
   { id: "overview", label: "Overview" },
   { id: "pareto", label: "Storage vs. quality" },
   { id: "storage", label: "Storage" },
+  { id: "disk", label: "Disk" },
   { id: "serving", label: "Serving" },
   { id: "limitations", label: "Limitations" },
-  { id: "disk", label: "Disk" },
 ];
 
 export default function Home() {

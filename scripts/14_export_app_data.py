@@ -25,7 +25,7 @@ from marginkv.kv.pack import predicted_file_bytes
 from marginkv.kv.quant import FORMATS, GROUP
 from marginkv.utils.io import ensure_dir, load_json, run_info
 
-SOURCES = ("lora", "quant", "storage", "trace_stats", "vllm", "combined_summary", "combined", "disk")
+SOURCES = ("lora", "quant", "storage", "trace_stats", "vllm", "combined_summary", "combined", "disk", "lora_long")
 DS_LABEL = {"scifact": "SciFact", "nfcorpus": "NFCorpus"}
 
 SYSTEMS = [  # (key in lora.json, label, note)
@@ -78,7 +78,16 @@ DISK_ARMS = [(f, FORMAT_INFO[f][0], FORMAT_INFO[f][2]) for f in FORMATS] + [
     ("uniform_r75_fp8_tensor", "75% pruning + FP8 per-tensor", "prune, then quantize the kept tokens"),
     ("uniform_r75_int4_kivi", "75% pruning + INT4 KIVI", "prune, then quantize the kept tokens"),
 ]
-DISK_STAGES = ("read", "parse", "h2d", "decode")  # spot check only: the README figure's y view (component has its own constant)
+DISK_STAGES = ("read", "parse", "h2d", "decode")
+
+# Ablation B (8b): length-matched retrain. Keys of lora_long.json["datasets"][ds]["systems"].
+ABL_SYSTEMS = [  # (key, label, note)
+    ("orig_qf", "Original query-first", "Qwen3-Reranker-0.6B as released"),
+    ("qf_p4", "Query-first LoRA", "trained on MS MARCO passages (Phase 4)"),
+    ("df_p4", "Doc-first LoRA", "MS MARCO passages (Phase 4); the model used everywhere else"),
+    ("qf_long", "Query-first LoRA, long docs", "MS MARCO documents, first 256 tokens"),
+    ("df_long", "Doc-first LoRA, long docs", "MS MARCO documents, first 256 tokens"),
+]  # spot check only: the README figure's y view (component has its own constant)
 
 SETTINGS = [  # vLLM settings in display order
     ("qf", "Query-first (original model)"),
@@ -433,6 +442,39 @@ def export_disk(disk):
     }
 
 
+def export_ablation(ll, datasets):
+    out = {}
+    for ds in datasets:
+        d = ll["datasets"][ds]
+        m = {k: metrics(d["systems"][k]["mean"]) for k, _, _ in ABL_SYSTEMS}
+        gc = d["gap_change"]
+        gap = gc["interaction_ndcg@10"]
+        derived = (m["df_long"]["ndcg10"] - m["qf_long"]["ndcg10"]) - (m["df_p4"]["ndcg10"] - m["qf_p4"]["ndcg10"])
+        assert abs(gap - derived) < 1e-9, (ds, gap, derived)
+        gl = d["gate_long"]
+        assert abs(gl["delta_ndcg@10"] - (m["df_long"]["ndcg10"] - m["qf_long"]["ndcg10"])) < 1e-9, ds
+        gp = d["gate_p4"]
+        assert abs(gp["delta_ndcg@10"] - (m["df_p4"]["ndcg10"] - m["qf_p4"]["ndcg10"])) < 1e-9, ds
+        out[ds] = {
+            "num_queries": d["num_queries"],
+            "systems": m,
+            "gate_p4": comparison(gp),
+            "gate_long": {**comparison(gl), "threshold": gl["threshold"], "pass": bool(gl["pass"])},
+            "df_long_vs_p4": comparison(d["df_long_vs_p4"]),
+            "qf_long_vs_p4": comparison(d["qf_long_vs_p4"]),
+            "df_long_vs_orig": comparison(d["df_long_vs_orig"]),
+            "qf_long_vs_orig": {**comparison(d["qf_long_vs_orig"]),
+                                "drop_flag": bool(d["qf_long_vs_orig"].get("drop_flag", False))},
+            "gap_change": {"d_ndcg10": gap, "ndcg10_ci": gc["ndcg@10_ci95"],
+                           "label": gc.get("label_ndcg@10")},
+        }
+    return {
+        "systems": [{"id": k, "label": lab, "note": note} for k, lab, note in ABL_SYSTEMS],
+        "primary_label_scifact": ll.get("primary_label_scifact"),
+        "datasets": out,
+    }
+
+
 def export_trace3(vllm, trace_stats, datasets):
     cap = vllm["capacity"]
     blocks = {cap[s]["block_size"] for s, _ in SETTINGS}
@@ -507,6 +549,7 @@ def main():
                     export_storage(data["storage"], data["combined_summary"], datasets)),
         "trace3": (["vllm", "trace_stats"], export_trace3(data["vllm"], data["trace_stats"], datasets)),
         "disk": (["disk"], export_disk(data["disk"])),
+        "ablation": (["lora_long"], export_ablation(data["lora_long"], datasets)),
     }
     for name, (src, body) in views.items():
         size = write({"provenance": provenance(src, paths, data, ri), **body}, out / f"{name}.json")
@@ -561,6 +604,17 @@ def main():
               f"warm {a['warm_p50']:5.1f}  {a['cold_over_recompute_p50']:.2f}x  stage means "
               + " ".join(f"{k} {sm[k]:.1f}" for k in DISK_STAGES)
               + f" = {sum(sm.values()):.1f}  resident max {a['resident_before_max']}  checks {a['checks']}")
+    ab = views["ablation"][1]
+    print(f"[ablation] primary label (SciFact): {ab['primary_label_scifact']}")
+    for ds in datasets:
+        d = ab["datasets"][ds]
+        s_ = d["systems"]
+        g, gl = d["gap_change"], d["gate_long"]
+        print(f"[ablation] {ds}: " + " ".join(f"{k} {v['ndcg10']:.4f}" for k, v in s_.items()))
+        print(f"[ablation] {ds}: gate long {gl['d_ndcg10']:+.4f} pass {gl['pass']}; gap change {g['d_ndcg10']:+.4f} "
+              f"[{g['ndcg10_ci'][0]:+.4f}, {g['ndcg10_ci'][1]:+.4f}] {g['label']}; df long-P4 "
+              f"{d['df_long_vs_p4']['d_ndcg10']:+.4f} {d['df_long_vs_p4']['ndcg10_ci']}; qf long-P4 "
+              f"{d['qf_long_vs_p4']['d_ndcg10']:+.4f} {d['qf_long_vs_p4']['ndcg10_ci']}; qf drop flag {d['qf_long_vs_orig']['drop_flag']}")
     t3 = views["trace3"][1]
     for ds in datasets:
         d = t3["datasets"][ds]

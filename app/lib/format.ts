@@ -1,5 +1,8 @@
 // app/lib/format.ts
 export const REPO = "https://github.com/ana-lan/marginkv";
+export const HF_MODEL = "https://huggingface.co/ana-lan/marginkv-qwen3-reranker-0.6b-docfirst";
+export const HF_LORA = "https://huggingface.co/ana-lan/marginkv-qwen3-reranker-0.6b-docfirst-lora";
+export const RELEASE = `${REPO}/releases/tag/v1.0`;
 export const DS = ["scifact", "nfcorpus"] as const;
 export type Ds = (typeof DS)[number];
 

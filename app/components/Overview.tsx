@@ -1,13 +1,16 @@
 // app/components/Overview.tsx
 import overview from "@/data/overview.json";
+import pareto from "@/data/pareto.json";
 import quant from "@/data/quant.json";
 import trace3 from "@/data/trace3.json";
-import { DS, REPO, ci, fx, pct, signed, times } from "@/lib/format";
+import Ablation from "@/components/Ablation";
+import { DS, HF_LORA, HF_MODEL, RELEASE, REPO, ci, fx, pct, signed, times } from "@/lib/format";
 
 export default function Overview() {
   const sys = Object.fromEntries(overview.systems.map((s) => [s.id, s]));
   const label = Object.fromEntries(overview.datasets.map((d) => [d.id, d.label]));
   const kivi = quant.formats.find((f) => f.id === "int4_kivi")!;
+  const comb = pareto.points.find((p) => p.headline)!;
   const t = trace3.datasets;
 
   return (
@@ -17,8 +20,9 @@ export default function Overview() {
           <p className="lede">
             A reranker reads every candidate document again for every query. MarginKV makes{" "}
             <b>Qwen3-Reranker-0.6B</b> read the document <i>first</i>, so the document&apos;s KV cache is built
-            once and reused across queries, then measures how far that stored cache can be compressed before
-            ranking quality drops, and how much of it a real serving stack actually reuses.
+            once and reused across queries, then measures how far that stored cache can be compressed (quantization,
+            token pruning, both) before ranking quality drops, whether loading it from disk beats recomputing it, and
+            how much of it a real serving stack actually reuses.
           </p>
           <p>
             Setup: BEIR SciFact and NFCorpus, BM25 top 100, top 20 reranked, documents truncated to 256 tokens,
@@ -49,16 +53,19 @@ export default function Overview() {
 
         <div className="tile">
           <div className="tile-k">
-            INT4 KIVI: <span className="num">{times(kivi.by_ds.scifact.ratio_vs_bf16)}</span> smaller
+            {comb.label}: <span className="num">{times(comb.by_ds.scifact.ratio_vs_bf16)}</span> smaller
           </div>
           {DS.map((ds) => (
             <div key={ds} className="tile-line">
               <span>{label[ds]}</span>
-              <span className="num">{signed(kivi.by_ds[ds].d_ndcg10)}</span>
-              <span className="num dim">{kivi.by_ds[ds].mib_per_doc.toFixed(2)} MiB/doc</span>
+              <span className="num">{signed(comb.by_ds[ds].d_ndcg10)}</span>
+              <span className="num dim">{comb.by_ds[ds].mib_per_doc.toFixed(2)} MiB/doc</span>
             </div>
           ))}
-          <div className="tile-foot">nDCG@10 change vs BF16 cache, packed bytes on disk</div>
+          <div className="tile-foot">
+            nDCG@10 change vs BF16 cache, packed bytes on disk. INT4 KIVI alone:{" "}
+            {times(kivi.by_ds.scifact.ratio_vs_bf16)} smaller, {DS.map((ds) => signed(kivi.by_ds[ds].d_ndcg10)).join(" / ")}.
+          </div>
         </div>
 
         <div className="tile">
@@ -126,10 +133,19 @@ export default function Overview() {
         </aside>
       </div>
 
+      <Ablation />
+
       <p className="links">
         <a href={REPO}>Code and README on GitHub</a>
         <span aria-hidden> · </span>
         <a href={`${REPO}#results`}>Full results</a>
+        <span aria-hidden> · </span>
+        <a href={HF_MODEL}>Model on Hugging Face</a>
+        <span aria-hidden> (</span>
+        <a href={HF_LORA}>LoRA adapter</a>
+        <span aria-hidden>)</span>
+        <span aria-hidden> · </span>
+        <a href={RELEASE}>v1.0 release</a>
       </p>
     </section>
   );
