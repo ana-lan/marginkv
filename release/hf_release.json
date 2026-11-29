@@ -1,0 +1,141 @@
+{
+  "run_info_check": {
+    "timestamp_utc": "2026-11-29T21:53:00+00:00",
+    "git_commit": "ecf3e3e66ded0f922ecf6e5e278e9f1a3852a317",
+    "git_dirty": true,
+    "python": "3.11.15",
+    "platform": "Darwin arm64",
+    "packages": {
+      "torch": "2.15.0",
+      "transformers": "5.23.0",
+      "tokenizers": "0.23.3",
+      "safetensors": "0.8.0",
+      "huggingface_hub": "2.4.0",
+      "bm25s": "0.3.16",
+      "PyStemmer": "3.1.0",
+      "pytrec-eval-terrier": "0.5.11",
+      "numpy": "2.4.6",
+      "pandas": "3.1.1"
+    }
+  },
+  "settings": {
+    "user": "ana-lan",
+    "with_qf": false,
+    "n_pairs": 16,
+    "lora_tol": 0.0001,
+    "base": "Qwen/Qwen3-Reranker-0.6B",
+    "base_revision": "e61197ed45024b0ed8a2d74b80b4d909f1255473"
+  },
+  "card_numbers": {
+    "table": "| BM25 | 0.6791 / 0.6431 | 0.3187 / 0.5245 |\n| Qwen3-Reranker-0.6B, original (query first) | 0.7555 / 0.7345 | 0.3485 / 0.5662 |\n| Query-first LoRA (control, same recipe) | 0.7617 / 0.7396 | 0.3504 / 0.5721 |\n| Document first, zero-shot | 0.2855 / 0.2219 | 0.2350 / 0.3705 |\n| **Document first, this adapter** | 0.7504 / 0.7239 | 0.3543 / 0.5879 |",
+    "gate_sci": "\u22120.0113 [\u22120.0240, +0.0011], fail",
+    "gate_nfc": "+0.0039 [\u22120.0016, +0.0096], pass",
+    "gate_note": " SciFact misses by 0.0013 with a CI that includes 0; reported as a fail, not rounded away.",
+    "zs_sci": "0.2855",
+    "bf16_mib": "26.40",
+    "int4_mib": "8.33",
+    "int4_ratio": "3.17",
+    "int4_d": "+0.0010 / \u22120.0009",
+    "c_mib": "6.27",
+    "c_ratio": "4.21",
+    "c_d": "\u22120.0028 / \u22120.0001"
+  },
+  "staged": {
+    "lora": {
+      "repo": "ana-lan/marginkv-qwen3-reranker-0.6b-docfirst-lora",
+      "url": "https://huggingface.co/ana-lan/marginkv-qwen3-reranker-0.6b-docfirst-lora",
+      "files": {
+        "README.md": {
+          "bytes": 6376,
+          "sha256": "d5a87691a2cdc6312289f40b9120f380a3a2d796079de124864684f0697b8b66"
+        },
+        "adapter_config.json": {
+          "bytes": 1307,
+          "sha256": "9d7ef8aa86b7b920bb0b9964cd8a82ee78e992758645efc36a2d6e1c1002d712"
+        },
+        "adapter_model.safetensors": {
+          "bytes": 40422168,
+          "sha256": "1d95556370357e8bce8d0212eddcd9ef47a6f824962ecc5d569a3f870844c866"
+        }
+      }
+    },
+    "merged": {
+      "repo": "ana-lan/marginkv-qwen3-reranker-0.6b-docfirst",
+      "url": "https://huggingface.co/ana-lan/marginkv-qwen3-reranker-0.6b-docfirst",
+      "files": {
+        "README.md": {
+          "bytes": 5970,
+          "sha256": "cf5e94fbcd8b5d86ec02784bfeee269a90607d1be77c0914f7690fd900a32339"
+        },
+        "chat_template.jinja": {
+          "bytes": 741,
+          "sha256": "6f682162495ec5b39fd9005c01b6aa2a74669379fe967039f1e2cbbe8752369d"
+        },
+        "config.json": {
+          "bytes": 1417,
+          "sha256": "ae17efe9d89dde32a11dedd3ee3097f00bac7c4deefddc1ec05714ba3dd64411"
+        },
+        "generation_config.json": {
+          "bytes": 214,
+          "sha256": "7282475ae39d47247987be44195964496c6ac015888007f9ed830fd31287f682"
+        },
+        "marginkv_merge.json": {
+          "bytes": 1017,
+          "sha256": "d7ce8c17979f79207f1d186fae42d0e27a95b4d75c03bef562fbb6c8411e160d"
+        },
+        "merges.txt": {
+          "bytes": 1671853,
+          "sha256": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"
+        },
+        "model.safetensors": {
+          "bytes": 1191588280,
+          "sha256": "706acfb28a1e67dee5bcde94b0654031528dcf8658f8c6e6c0e18a7a2050e90c"
+        },
+        "tokenizer.json": {
+          "bytes": 11422654,
+          "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+        },
+        "tokenizer_config.json": {
+          "bytes": 9706,
+          "sha256": "253153d0738ceb4c668d2eff957714dd2bea0b56de772a9fdccd96cbf517e6a0"
+        },
+        "vocab.json": {
+          "bytes": 2776833,
+          "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+        }
+      }
+    }
+  },
+  "check": {
+    "lora": {
+      "n_pairs": 16,
+      "ids_exact": 16,
+      "ids_mismatch_docs": [],
+      "dtype": "torch.float32",
+      "max_abs_vs_marginkv": 3.528594970703125e-05,
+      "max_abs_vs_frozen_mps_bf16": 0.21132802233886716,
+      "example": {
+        "qid": "1",
+        "doc": "18953920",
+        "snippet": -15.890031814575195,
+        "marginkv": -15.889996528625488
+      },
+      "pass": true
+    },
+    "merged": {
+      "n_pairs": 16,
+      "ids_exact": 16,
+      "ids_mismatch_docs": [],
+      "dtype": "torch.bfloat16",
+      "max_abs_vs_marginkv": 0.06176948547363281,
+      "max_abs_vs_frozen_mps_bf16": 0.12042400744628878,
+      "example": {
+        "qid": "1",
+        "doc": "18953920",
+        "snippet": -15.834063529968262,
+        "marginkv": -15.851542472839355
+      },
+      "pass": true
+    }
+  }
+}
