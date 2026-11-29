@@ -7,11 +7,13 @@ import ThemeToggle from "@/components/ThemeToggle";
 import StorageCalc from "@/components/StorageCalc";
 import Trace3 from "@/components/Trace3";
 import DiskLoad from "@/components/DiskLoad";
+import QueryExplorer from "@/components/QueryExplorer";
 import { REPO } from "@/lib/format";
 
 const NAV = [
   { id: "overview", label: "Overview" },
   { id: "pareto", label: "Storage vs. quality" },
+  { id: "explorer", label: "Queries" },
   { id: "storage", label: "Storage" },
   { id: "disk", label: "Disk" },
   { id: "serving", label: "Serving" },
@@ -38,6 +40,7 @@ export default function Home() {
       </header>
       <Overview />
       <Pareto />
+      <QueryExplorer />
       <StorageCalc />
       <DiskLoad />
       <Trace3 />
