@@ -1,0 +1,254 @@
+{
+  "run_info": {
+    "timestamp_utc": "2026-11-29T21:10:24+00:00",
+    "git_commit": "0e755127755746610101fdc53ab476bb79f68675",
+    "git_dirty": true,
+    "python": "3.11.15",
+    "platform": "Darwin arm64",
+    "packages": {
+      "torch": "2.15.0",
+      "transformers": "5.23.0",
+      "tokenizers": "0.23.3",
+      "safetensors": "0.8.0",
+      "huggingface_hub": "2.4.0",
+      "bm25s": "0.3.16",
+      "PyStemmer": "3.1.0",
+      "pytrec-eval-terrier": "0.5.11",
+      "numpy": "2.4.6",
+      "pandas": "3.1.1"
+    }
+  },
+  "phase": "9.1",
+  "matplotlib": "3.11.2",
+  "settings": {
+    "themes": [
+      "light",
+      "dark"
+    ],
+    "formats": [
+      "png",
+      "svg"
+    ],
+    "dpi": 200,
+    "zoom": -0.035,
+    "one_point": 0.01
+  },
+  "sources": [
+    {
+      "path": "results/metrics/combined_summary.json",
+      "sha256": "e0a3cdd821a0278b1bb349af0680a084a0755c656963924f9850809e61743c17",
+      "git_commit": "b6f6fe50e031203b040d320d78e825d60356dc55"
+    },
+    {
+      "path": "results/metrics/vllm.json",
+      "sha256": "dffca9770f9904d8c869988fa767e4e5e571ec80b17d017128406356049eb5ed",
+      "git_commit": "b6936eb141cfc8c08506768ad4a3481f151d342e"
+    },
+    {
+      "path": "results/metrics/disk.json",
+      "sha256": "43688fee4ea9a2216092220bcf1037ae0a26b57abf2a111ef9e4766c217f1d96",
+      "git_commit": "b6751a47eae76fd7c640aae5c6db6a7195ff3527"
+    }
+  ],
+  "figures": [
+    {
+      "name": "pareto",
+      "theme": "light",
+      "file": "results/plots/pareto_light.png",
+      "sha256": "dea545625b699359e5f3857af550d762102e7378e4ac96bc91f5b9a3545d9b75",
+      "source": "results/metrics/combined_summary.json"
+    },
+    {
+      "name": "pareto",
+      "theme": "light",
+      "file": "results/plots/pareto_light.svg",
+      "sha256": "7302449d6bff4bc7f1c0e7940bd40f2b23f94634c3ac05a1db754b579bd50f40",
+      "source": "results/metrics/combined_summary.json"
+    },
+    {
+      "name": "serving",
+      "theme": "light",
+      "file": "results/plots/serving_light.png",
+      "sha256": "1faf5a6cbcb1cda0f435b6f26f3425923a2e078caca979f530a82fd091d08e20",
+      "source": "results/metrics/vllm.json"
+    },
+    {
+      "name": "serving",
+      "theme": "light",
+      "file": "results/plots/serving_light.svg",
+      "sha256": "5ea006189126c39fcb747c70d9b73bc31dfa6ef21cdae599e16932c0c5d89175",
+      "source": "results/metrics/vllm.json"
+    },
+    {
+      "name": "disk",
+      "theme": "light",
+      "file": "results/plots/disk_light.png",
+      "sha256": "0e4d2d4278b4fdaabb9b41d2dc0626cb8305321c7674a2fb16c092f71f31a35f",
+      "source": "results/metrics/disk.json"
+    },
+    {
+      "name": "disk",
+      "theme": "light",
+      "file": "results/plots/disk_light.svg",
+      "sha256": "cfc4e9c18875094237cc696cbc8d45d75a8e781ef80751d677f7709ca69395e9",
+      "source": "results/metrics/disk.json"
+    },
+    {
+      "name": "pareto",
+      "theme": "dark",
+      "file": "results/plots/pareto_dark.png",
+      "sha256": "3f26bd1fbb490a2db15ac5c57c32873c9e613aa8c73dbb8350eb2d8e436a789c",
+      "source": "results/metrics/combined_summary.json"
+    },
+    {
+      "name": "pareto",
+      "theme": "dark",
+      "file": "results/plots/pareto_dark.svg",
+      "sha256": "518759c600158e4f7e62ca3c8f6444247074e72435fd366597b18139c6f2dfbf",
+      "source": "results/metrics/combined_summary.json"
+    },
+    {
+      "name": "serving",
+      "theme": "dark",
+      "file": "results/plots/serving_dark.png",
+      "sha256": "2b560144625e674088eae2e07be58d9e69039ee8877a83bd7902c9b570ed151f",
+      "source": "results/metrics/vllm.json"
+    },
+    {
+      "name": "serving",
+      "theme": "dark",
+      "file": "results/plots/serving_dark.svg",
+      "sha256": "64197f1a822188dd4c31370f11defbb997d40c6eb67ac53d724dde63d4342138",
+      "source": "results/metrics/vllm.json"
+    },
+    {
+      "name": "disk",
+      "theme": "dark",
+      "file": "results/plots/disk_dark.png",
+      "sha256": "0183a5435b4be4710ac22015a9c7627e4450a332e4fa491e6d64cc8a2f8b3e65",
+      "source": "results/metrics/disk.json"
+    },
+    {
+      "name": "disk",
+      "theme": "dark",
+      "file": "results/plots/disk_dark.svg",
+      "sha256": "8ce2c2e4e2ac71ceab2f66a18304ce419974799093238cdd0aee6d786d8697a7",
+      "source": "results/metrics/disk.json"
+    }
+  ],
+  "spot_checks": {
+    "pareto": {
+      "scifact:q:bf16": {
+        "mib_per_doc": 26.397,
+        "d_ndcg10": 0.0
+      },
+      "scifact:q:int4_kivi": {
+        "mib_per_doc": 8.331,
+        "d_ndcg10": 0.001
+      },
+      "scifact:p:uniform_r75": {
+        "mib_per_doc": 19.819,
+        "d_ndcg10": -0.0014
+      },
+      "scifact:c:uniform_r75_fp8_tensor": {
+        "mib_per_doc": 9.91,
+        "d_ndcg10": -0.0029
+      },
+      "scifact:c:uniform_r75_int4_kivi": {
+        "mib_per_doc": 6.275,
+        "d_ndcg10": -0.0028
+      },
+      "scifact:n_points": 26,
+      "scifact:n_below": 9,
+      "nfcorpus:q:bf16": {
+        "mib_per_doc": 26.407,
+        "d_ndcg10": 0.0
+      },
+      "nfcorpus:q:int4_kivi": {
+        "mib_per_doc": 8.332,
+        "d_ndcg10": -0.0009
+      },
+      "nfcorpus:p:uniform_r75": {
+        "mib_per_doc": 19.826,
+        "d_ndcg10": -0.0006
+      },
+      "nfcorpus:c:uniform_r75_fp8_tensor": {
+        "mib_per_doc": 9.913,
+        "d_ndcg10": -0.002
+      },
+      "nfcorpus:c:uniform_r75_int4_kivi": {
+        "mib_per_doc": 6.275,
+        "d_ndcg10": -0.0001
+      },
+      "nfcorpus:n_points": 26,
+      "nfcorpus:n_below": 4,
+      "dodge_max_mib": 0.625
+    },
+    "serving": {
+      "scifact:Docs that repeat": 0.464,
+      "scifact:Unlimited cache": 0.3844,
+      "scifact:Doc-first, FP8 KV": 0.2375,
+      "scifact:Doc-first, BF16 KV": 0.1686,
+      "scifact:Query-first, original": 0.0,
+      "nfcorpus:Docs that repeat": 0.6175,
+      "nfcorpus:Unlimited cache": 0.4905,
+      "nfcorpus:Doc-first, FP8 KV": 0.3682,
+      "nfcorpus:Doc-first, BF16 KV": 0.2855,
+      "nfcorpus:Query-first, original": 0.0094
+    },
+    "disk": {
+      "bf16": {
+        "cold_p50_ms": 57.38,
+        "ratio_p50": 1.666,
+        "stage_mean_sum_ms": 50.14,
+        "mib": 26.35
+      },
+      "fp8_tensor": {
+        "cold_p50_ms": 21.69,
+        "ratio_p50": 0.63,
+        "stage_mean_sum_ms": 21.16,
+        "mib": 13.18
+      },
+      "fp8_head": {
+        "cold_p50_ms": 21.59,
+        "ratio_p50": 0.627,
+        "stage_mean_sum_ms": 21.03,
+        "mib": 13.18
+      },
+      "int8_tok": {
+        "cold_p50_ms": 21.57,
+        "ratio_p50": 0.626,
+        "stage_mean_sum_ms": 20.78,
+        "mib": 13.38
+      },
+      "int4_kivi": {
+        "cold_p50_ms": 24.48,
+        "ratio_p50": 0.711,
+        "stage_mean_sum_ms": 24.41,
+        "mib": 8.32
+      },
+      "int4_tok": {
+        "cold_p50_ms": 22.49,
+        "ratio_p50": 0.653,
+        "stage_mean_sum_ms": 22.1,
+        "mib": 8.24
+      },
+      "uniform_r75_fp8_tensor": {
+        "cold_p50_ms": 16.98,
+        "ratio_p50": 0.493,
+        "stage_mean_sum_ms": 16.81,
+        "mib": 9.89
+      },
+      "uniform_r75_int4_kivi": {
+        "cold_p50_ms": 21.49,
+        "ratio_p50": 0.624,
+        "stage_mean_sum_ms": 21.09,
+        "mib": 6.26
+      },
+      "recompute": {
+        "mean": 44.18,
+        "p50": 34.44
+      }
+    }
+  }
+}
