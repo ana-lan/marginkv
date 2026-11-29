@@ -1,8 +1,8 @@
 {
  "provenance": {
-  "exported_utc": "2026-11-29T23:24:26+00:00",
-  "export_git_commit": "93137ac696db944a2ac01449b4e7b47b5664b9c7",
-  "export_git_dirty": true,
+  "exported_utc": "2026-11-29T23:51:32+00:00",
+  "export_git_commit": "df55d5bc6680c73b11e07141c8128a1d2fe128e7",
+  "export_git_dirty": false,
   "sources": [
    {
     "path": "results/metrics/lora_long.json",
