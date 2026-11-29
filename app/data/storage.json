@@ -1,7 +1,7 @@
 {
  "provenance": {
-  "exported_utc": "2026-11-29T22:59:04+00:00",
-  "export_git_commit": "3a6ada206a1edafeeddd8d6d66cc140cff02197f",
+  "exported_utc": "2026-11-29T23:08:32+00:00",
+  "export_git_commit": "882fbe2e806363294f2a7786e669589702b56c8f",
   "export_git_dirty": true,
   "sources": [
    {
@@ -9,6 +9,12 @@
     "sha256": "a9f16e44881cb7d4588b9d40355dc89bcadc9aea2cdf1824a48311154f39f490",
     "git_commit": "366b0171b632e09b7cb092fe5c7821422ac5eeec",
     "timestamp_utc": "2026-11-26T20:29:53+00:00"
+   },
+   {
+    "path": "results/metrics/combined_summary.json",
+    "sha256": "e0a3cdd821a0278b1bb349af0680a084a0755c656963924f9850809e61743c17",
+    "git_commit": "b6f6fe50e031203b040d320d78e825d60356dc55",
+    "timestamp_utc": "2026-11-28T03:19:49+00:00"
    }
   ]
  },
@@ -16,6 +22,7 @@
  "shared_file_bytes": 6766864,
  "group": 32,
  "size_model": "bytes_per_doc = a + b * tokens + c * ceil(tokens / group)",
+ "kept_rule": "kept = min(tokens, max(floor(retention * tokens + 0.5), min_kept))",
  "bf16_bytes_per_token_theory": 114688,
  "fit_grid": {
   "min": 1,
@@ -78,6 +85,41 @@
    "fit_max_rel_err_n_ge_64": 1.2559997043614066e-06
   }
  ],
+ "pruned": [
+  {
+   "id": "p:uniform_r75",
+   "base": "bf16",
+   "label": "75% pruning, BF16",
+   "note": "keep 75% of doc tokens (any method), stored in BF16",
+   "headline": false,
+   "retention": 0.75,
+   "min_kept": 9,
+   "fit_max_rel_err": 8.095528257908719e-05,
+   "fit_max_rel_err_T_ge_64": 4.510197965869271e-07
+  },
+  {
+   "id": "c:uniform_r75_fp8_tensor",
+   "base": "fp8_tensor",
+   "label": "75% pruning + FP8 per-tensor",
+   "note": "prune, then quantize the kept tokens",
+   "headline": false,
+   "retention": 0.75,
+   "min_kept": 9,
+   "fit_max_rel_err": 0.00011985156424728374,
+   "fit_max_rel_err_T_ge_64": 4.804754599775328e-07
+  },
+  {
+   "id": "c:uniform_r75_int4_kivi",
+   "base": "int4_kivi",
+   "label": "75% pruning + INT4 KIVI",
+   "note": "prune, then quantize the kept tokens",
+   "headline": true,
+   "retention": 0.75,
+   "min_kept": 9,
+   "fit_max_rel_err": 7.905329651844535e-05,
+   "fit_max_rel_err_T_ge_64": 1.6114671933977422e-06
+  }
+ ],
  "presets": [
   {
    "id": "scifact",
@@ -92,7 +134,10 @@
     "fp8_head": 44518818984,
     "int8_tok": 45211417160,
     "int4_kivi": 28099347104,
-    "int4_tok": 27826126080
+    "int4_tok": 27826126080,
+    "p:uniform_r75": 66839182400,
+    "c:uniform_r75_fp8_tensor": 33424358776,
+    "c:uniform_r75_int4_kivi": 21167187424
    },
    "fit_estimate_bytes": {
     "bf16": 89023046401.18488,
@@ -100,7 +145,10 @@
     "fp8_head": 44518810261.89391,
     "int8_tok": 45211402810.844574,
     "int4_kivi": 27995087264.39282,
-    "int4_tok": 27826108853.701504
+    "int4_tok": 27826108853.701504,
+    "p:uniform_r75": 66767263502.8732,
+    "c:uniform_r75_fp8_tensor": 33388394773.89552,
+    "c:uniform_r75_int4_kivi": 20997969386.678463
    },
    "fit_rel_err": {
     "bf16": -7.610180607908745e-08,
@@ -108,7 +156,10 @@
     "fp8_head": -1.959195299328087e-07,
     "int8_tok": -3.173790233956808e-07,
     "int4_kivi": -0.0037104007869399602,
-    "int4_tok": -6.19069231766467e-07
+    "int4_tok": -6.19069231766467e-07,
+    "p:uniform_r75": -0.0010759990554103371,
+    "c:uniform_r75_fp8_tensor": -0.0010759818115135822,
+    "c:uniform_r75_int4_kivi": -0.007994356261506574
    },
    "naive_bf16_bytes_per_doc": 34445449.55223881
   },
@@ -125,7 +176,10 @@
     "fp8_head": 34219837848,
     "int8_tok": 34752187448,
     "int4_kivi": 21595080872,
-    "int4_tok": 21389418768
+    "int4_tok": 21389418768,
+    "p:uniform_r75": 51375892904,
+    "c:uniform_r75_fp8_tensor": 25692394184,
+    "c:uniform_r75_int4_kivi": 16264922824
    },
    "fit_estimate_bytes": {
     "bf16": 68426897278.784294,
@@ -133,7 +187,10 @@
     "fp8_head": 34219831412.87882,
     "int8_tok": 34752176101.9307,
     "int4_kivi": 21518463132.624023,
-    "int4_tok": 21389405802.631454
+    "int4_tok": 21389405802.631454,
+    "p:uniform_r75": 51301912135.97005,
+    "c:uniform_r75_fp8_tensor": 25655399502.480045,
+    "c:uniform_r75_int4_kivi": 16135268553.533112
    },
    "fit_rel_err": {
     "bf16": -7.425757309054148e-08,
@@ -141,7 +198,10 @@
     "fp8_head": -1.880523575747972e-07,
     "int8_tok": -3.264850396700325e-07,
     "int4_kivi": -0.00354792555907113,
-    "int4_tok": -6.061580581917525e-07
+    "int4_tok": -6.061580581917525e-07,
+    "p:uniform_r75": -0.0014399899222811152,
+    "c:uniform_r75_fp8_tensor": -0.0014399079064025821,
+    "c:uniform_r75_int4_kivi": -0.007971403975896796
    },
    "naive_bf16_bytes_per_doc": 34455505.58640227
   }

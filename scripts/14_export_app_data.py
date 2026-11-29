@@ -13,6 +13,7 @@ os.environ.setdefault("HF_HUB_OFFLINE", "1")
 import argparse
 import hashlib
 import json
+import math
 from collections import Counter
 from pathlib import Path
 
@@ -63,6 +64,13 @@ PRUNE_METHODS = [  # (id, label, note, diagnostic)
 KIND_LABEL = {"quant": "Quantization", "prune": "Pruning", "combined": "Pruning + quantization"}
 KIND_COUNTS = {"quant": 6, "prune": 18, "combined": 2}
 HEADLINE_POINT = "c:uniform_r75_int4_kivi"
+# Storage calculator (9b-final): the Phase 7 arms. Size depends only on how many tokens are kept,
+# so one 75% row covers every pruning method.
+PRUNED_ARMS = [  # (point id in combined_summary, base format, label, note, headline)
+    ("p:uniform_r75", "bf16", "75% pruning, BF16", "keep 75% of doc tokens (any method), stored in BF16", False),
+    ("c:uniform_r75_fp8_tensor", "fp8_tensor", "75% pruning + FP8 per-tensor", "prune, then quantize the kept tokens", False),
+    ("c:uniform_r75_int4_kivi", "int4_kivi", "75% pruning + INT4 KIVI", "prune, then quantize the kept tokens", True),
+]
 SPOT_VIEW_BOTTOM = -0.035  # spot check only: the README figure's y view (component has its own constant)
 
 SETTINGS = [  # vLLM settings in display order
@@ -288,12 +296,19 @@ def export_pareto(cs, comb, quant, datasets):
     }
 
 
-def export_storage(storage, datasets, layers=28, heads=8, head_dim=128):
+def kept_tokens(T, r):
+    # Phase 6 budget rule, straight from marginkv.kv.prune
+    n_mand = len(PR.mandatory_idx(T, PR.FIRST_KEEP, PR.RESERVE))
+    return int(PR.budget(T, r, n_mand)[1])
+
+
+def export_storage(storage, cs, datasets, layers=28, heads=8, head_dim=128):
     sd = {ds: storage["datasets"][ds] for ds in datasets}
     shared_len = sd[datasets[0]]["shared_len"]
     shared_bytes = sd[datasets[0]]["shared_file_bytes"]
     for ds in datasets:  # one model, so the shared prefix file is the same for every corpus
         assert sd[ds]["shared_len"] == shared_len and sd[ds]["shared_file_bytes"] == shared_bytes, ds
+        assert cs["datasets"][ds]["shared_file_bytes"] == shared_bytes, ds
 
     # Exact packed size model: bytes(n) = a + b * n + c * ceil(n / GROUP).
     # The ceil term captures INT4 KIVI's per-32-token key scale groups; c is ~0 for other formats.
@@ -315,16 +330,46 @@ def export_storage(storage, datasets, layers=28, heads=8, head_dim=128):
         return f["a_bytes"] + f["b_bytes_per_token"] * t + f["c_bytes_per_group"] * np.ceil(t / GROUP)
 
     fit = {f["id"]: f for f in fits}
+
+    # Pruned arms: same file format with `kept` doc tokens; only the header's next_pos differs.
+    min_kept = PR.FIRST_KEEP + PR.RESERVE
+    pruned = []
+    for pid, base, label, note, head in PRUNED_ARMS:
+        p0 = cs["datasets"][datasets[0]]["points"][pid]
+        assert p0["kind"] in ("prune", "combined") and p0["method"] == "uniform", (pid, p0)
+        if p0["kind"] == "combined":
+            assert p0["format"] == base, (pid, p0["format"], base)
+        r = float(p0["retention"])
+        errs = []
+        for T in range(1, 513):
+            k = kept_tokens(T, r)
+            assert k == min(T, max(math.floor(r * T + 0.5), min_kept)), (T, k)  # same rule as the component
+            y = predicted_file_bytes(base, k, shared_len, next_pos=shared_len + T)
+            errs.append(abs(size(fit[base], k) - y) / y)
+        pruned.append({"id": pid, "base": base, "label": label, "note": note, "headline": head,
+                       "retention": r, "min_kept": min_kept,
+                       "fit_max_rel_err": float(max(errs)),
+                       "fit_max_rel_err_T_ge_64": float(max(errs[63:]))})
+
+    def kept_mean(r, t):
+        return min(t, max(math.floor(r * t + 0.5), min_kept))
+
     presets = []
     for ds in datasets:
         n, t = sd[ds]["num_docs"], sd[ds]["doc_tokens"]["mean"]
+        pts = cs["datasets"][ds]["points"]
         actual = {fmt: sd[ds]["formats"][fmt]["corpus_total_bytes"] for fmt in FORMATS}
+        # corpus_gib in combined_summary includes the shared file; check the conversion on BF16
+        assert abs(round(pts["q:bf16"]["corpus_gib"] * 2**30) - actual["bf16"]) <= 1, ds
         est = {fmt: float(shared_bytes + n * size(fit[fmt], t)) for fmt in FORMATS}
+        for p in pruned:
+            actual[p["id"]] = int(round(pts[p["id"]]["corpus_gib"] * 2**30))
+            est[p["id"]] = float(shared_bytes + n * size(fit[p["base"]], kept_mean(p["retention"], t)))
         presets.append({
             "id": ds, "label": DS_LABEL[ds], "num_docs": n, "mean_doc_tokens": t,
             "doc_tokens_min": sd[ds]["doc_tokens"]["min"], "doc_tokens_max": sd[ds]["doc_tokens"]["max"],
             "corpus_total_bytes": actual, "fit_estimate_bytes": est,
-            "fit_rel_err": {fmt: est[fmt] / actual[fmt] - 1 for fmt in FORMATS},
+            "fit_rel_err": {k: est[k] / actual[k] - 1 for k in est},
             "naive_bf16_bytes_per_doc": sd[ds]["naive_bf16_bytes_per_doc"],
         })
     return {
@@ -332,9 +377,11 @@ def export_storage(storage, datasets, layers=28, heads=8, head_dim=128):
         "shared_file_bytes": shared_bytes,
         "group": GROUP,
         "size_model": "bytes_per_doc = a + b * tokens + c * ceil(tokens / group)",
+        "kept_rule": "kept = min(tokens, max(floor(retention * tokens + 0.5), min_kept))",
         "bf16_bytes_per_token_theory": layers * heads * head_dim * 2 * 2,  # K and V, 2 bytes each
         "fit_grid": {"min": ns[0], "max": ns[-1], "points": len(ns)},
         "formats": fits,
+        "pruned": pruned,
         "presets": presets,
     }
 
@@ -409,7 +456,8 @@ def main():
         "quant": (["quant", "storage"], export_quant(data["quant"], data["storage"], datasets)),
         "pareto": (["combined_summary", "combined", "quant"],
                    export_pareto(data["combined_summary"], data["combined"], data["quant"], datasets)),
-        "storage": (["storage"], export_storage(data["storage"], datasets)),
+        "storage": (["storage", "combined_summary"],
+                    export_storage(data["storage"], data["combined_summary"], datasets)),
         "trace3": (["vllm", "trace_stats"], export_trace3(data["vllm"], data["trace_stats"], datasets)),
     }
     for name, (src, body) in views.items():
@@ -443,9 +491,18 @@ def main():
     for f in st["formats"]:
         print(f"[storage] {f['id']:<10} a {f['a_bytes']:>8.0f} B  b {f['b_bytes_per_token']:>8.1f} B/tok  "
               f"c {f['c_bytes_per_group']:>9.1f} B/group  fit err max {f['fit_max_rel_err']:.2e}")
+    fitd = {f["id"]: f for f in st["formats"]}
+    for a in st["pruned"]:
+        f = fitd[a["base"]]
+        k = min(300, max(math.floor(a["retention"] * 300 + 0.5), a["min_kept"]))
+        per_doc = f["a_bytes"] + f["b_bytes_per_token"] * k + f["c_bytes_per_group"] * math.ceil(k / st["group"])
+        tb = (st["shared_file_bytes"] + 1_000_000 * per_doc) / 1e12
+        print(f"[storage] {a['id']:<26} on {a['base']} fit, max rel err vs real next_pos {a['fit_max_rel_err']:.2e}; "
+              f"1M x 300 tokens: kept {k}, {per_doc / 2**20:.2f} MiB/doc, {tb:.1f} TB")
     for p in st["presets"]:
         worst = max(abs(v) for v in p["fit_rel_err"].values())
-        print(f"[storage] {p['id']}: corpus total from fit vs actual, worst rel err {worst:.2e}")
+        rel = "  ".join(f"{k.split(':')[-1]} {v:+.2e}" for k, v in p["fit_rel_err"].items() if ":" in k)
+        print(f"[storage] {p['id']}: corpus total from fit vs actual, worst rel err {worst:.2e}; pruned arms {rel}")
         assert worst < 1e-2, p["fit_rel_err"]
     t3 = views["trace3"][1]
     for ds in datasets:
