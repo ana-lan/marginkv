@@ -1,7 +1,18 @@
-# MarginKV: Storage-Efficient KV Cache Reuse for Decoder-Only Reranking
+<h1 align="center">MarginKV</h1>
 
-**Results explorer:** [marginkv.vercel.app](https://marginkv.vercel.app), an interactive view of the results (every number is read from `results/` by `scripts/14_export_app_data.py`).
-**Model:** [document-first LoRA](https://huggingface.co/ana-lan/marginkv-qwen3-reranker-0.6b-docfirst-lora) and [merged weights](https://huggingface.co/ana-lan/marginkv-qwen3-reranker-0.6b-docfirst) on Hugging Face.
+<p align="center"><b>Read each document once, keep its KV cache, reuse it for every query.</b> MarginKV makes Qwen3-Reranker score with the document first, then measures how far that reusable document KV can be compressed, served and loaded from disk before ranking quality drops: 4.2x smaller within one nDCG@10 point.</p>
+
+<p align="center">
+  <a href="https://marginkv.vercel.app"><img alt="results explorer: live" src="https://img.shields.io/badge/explorer-live-000000?logo=vercel"></a>
+  <a href="https://huggingface.co/ana-lan/marginkv-qwen3-reranker-0.6b-docfirst-lora"><img alt="Hugging Face: LoRA + merged" src="https://img.shields.io/badge/%F0%9F%A4%97%20model-LoRA%20%2B%20merged-ffcc4d"></a>
+  <img alt="python 3.11 | 3.12" src="https://img.shields.io/badge/python-3.11%20%7C%203.12-3776ab">
+  <a href="https://github.com/vllm-project/vllm"><img alt="vLLM 0.34" src="https://img.shields.io/badge/vLLM-0.34-30a2ff"></a>
+  <a href="LICENSE"><img alt="license: MIT" src="https://img.shields.io/badge/license-MIT-3a7bd5"></a>
+</p>
+
+<p align="center"><b>Results explorer:</b> <a href="https://marginkv.vercel.app">marginkv.vercel.app</a> | <b>Model:</b> <a href="https://huggingface.co/ana-lan/marginkv-qwen3-reranker-0.6b-docfirst-lora">LoRA</a> · <a href="https://huggingface.co/ana-lan/marginkv-qwen3-reranker-0.6b-docfirst">merged</a></p>
+
+The explorer is an interactive view of the results; every number on it is read from `results/` by `scripts/14_export_app_data.py`.
 
 A decoder-only reranker can read each document once and keep its KV cache "in the margins," then reuse it for every query that retrieves that document. This repo measures four things: what document-first scoring costs in ranking quality, how far the stored document KV can be compressed (fewer bits, fewer tokens, or both) before ranking quality drops, whether the reuse pays off when the reranker is served on real traffic, and whether loading a stored KV from disk beats recomputing it.
 
