@@ -2,9 +2,9 @@
 
 **Results explorer:** [marginkv.vercel.app](https://marginkv.vercel.app), an interactive view of the quantization and serving results (every number is read from `results/` by `scripts/14_export_app_data.py`).
 
-A decoder-only reranker can read each document once and keep its KV cache "in the margins," then reuse it for every query that retrieves that document. This repo measures three things: what document-first scoring costs in ranking quality, how far the stored document KV can be compressed (fewer bits, fewer tokens, or both) before ranking quality drops, and whether the reuse actually pays off when the reranker is served on real traffic.
+A decoder-only reranker can read each document once and keep its KV cache "in the margins," then reuse it for every query that retrieves that document. This repo measures four things: what document-first scoring costs in ranking quality, how far the stored document KV can be compressed (fewer bits, fewer tokens, or both) before ranking quality drops, whether the reuse pays off when the reranker is served on real traffic, and whether loading a stored KV from disk beats recomputing it.
 
-**Status:** Phases 1 to 7 and the vLLM serving study (8a) are done: document-first adaptation, cache correctness, KV quantization with packed storage, query-independent token pruning, combined pruning + quantization, and prefix-cache serving on the real query stream. Disk benchmarks and a length-matched LoRA retrain are next (see [Roadmap](#roadmap)).
+**Status:** Phases 1 to 8 are done: document-first adaptation, cache correctness, KV quantization with packed storage, query-independent token pruning, combined pruning + quantization, prefix-cache serving on the real query stream, cold-disk load benchmarks, and a length-matched LoRA retrain. Plots, LoRA weights on Hugging Face and an explorer update are next (see [Roadmap](#roadmap)).
 
 ## Results at a glance
 
@@ -15,6 +15,8 @@ A decoder-only reranker can read each document once and keep its KV cache "in th
 - **Dropping tokens is a much weaker lever than dropping bits.** Only 75% token retention (1.33x) stays within one point. At the same ~13 MiB per doc, FP8 and INT8 lose at most 0.0015 nDCG@10 while 50% pruning loses 0.008 to 0.08, and INT4 beats every pruning setting. Importance scores from the document's own attention do no better than random, because they favor the end of the document; keeping its start matters more (a post-hoc finding).
 - **Bits and tokens combine.** Dropping 25% of document tokens and quantizing the rest to INT4 KIVI stores 6.27 MiB per doc (4.2x) within one point on both datasets (−0.0028 / −0.0001), with no sign that the two losses compound. At about the same size, pruning alone loses 0.02 to 0.06.
 - **In real traffic, cache capacity decides whether reuse pays off.** Served with vLLM on the BEIR query stream, 46 to 62% of documents repeat, but LRU eviction and 64-token blocks leave doc-first serving only 0.16 / 0.29 of prompt tokens from cache. FP8 KV doubles capacity and lifts that to 0.23 / 0.37 at −0.003 / −0.001 nDCG@10. A simple block-level cache simulator predicts every measured hit rate.
+- **A stored KV is only worth loading from disk once it's compressed.** On an RTX 4090, a BF16 document KV takes 57 ms to load cold vs 34 ms to recompute. Every compressed format loads in 17 to 25 ms (0.49 to 0.71x of recompute), with pruning + FP8 fastest. INT4 is the smallest but loads slower than FP8 and INT8, because its unfused decode costs 11 to 13 ms.
+- **Training on long documents didn't explain the SciFact gap.** A length-matched retrain narrowed doc-first's gap to −0.005 and both arms pass the order gate, but only because both lost 0.02 to 0.03 nDCG@10 on SciFact. The pre-registered test of the gap change is not shown.
 
 ## Question
 
@@ -32,7 +34,7 @@ Every experiment uses the same fixed inputs:
 - **Reranking:** top 20 reranked, then BM25 ranks 21 to 100. Metrics are nDCG@10 and MRR@10.
 - **Tokenization:** done once and saved. Docs are truncated to 256 tokens. The query-first prompt matches the model card's tokenization on every pair.
 - **Document-first prompt:** `[system + instruction][document] | [query][yes/no suffix]`. Everything before `|` is cached. The score is log-odds of "yes" vs "no" at the last position, computed in fp32.
-- **Hardware:** quality experiments run on an M3 MacBook Air (MPS, bf16). LoRA training ($2.13) and the vLLM serving study ($1.76) ran on one rented RTX 4090.
+- **Hardware:** quality experiments run on an M3 MacBook Air (MPS, bf16). LoRA training ($2.13), the vLLM serving study ($1.76), and the disk benchmarks plus the length-matched retrain ($4.29) ran on rented RTX 4090s.
 
 ## Results
 
@@ -56,7 +58,7 @@ LoRA setup: r 16 on all 7 projections, listwise softmax loss over 1 positive + 7
 - **NFCorpus passes:** +0.0039, 95% CI [−0.0016, +0.0096].
 - **SciFact misses by 0.0013:** −0.0113, CI [−0.0240, +0.0011]. The CI includes zero, and the doc-first LoRA is within 0.005 of the original model there.
 
-This is reported as a miss. A length-matched retrain is planned as an ablation, reported next to this result rather than replacing it.
+This is reported as a miss. A length-matched retrain is reported next to it in [section 8](#8-length-matched-retrain-ablation): it narrows the gap, but doesn't explain it. This LoRA remains the model for every other result.
 
 ### 2. Cache correctness
 
@@ -167,7 +169,7 @@ Sizes are exact packed file sizes (bytes = a + b·kept tokens + c·⌈kept/32⌉
 1. **The losses add; compounding isn't shown.** The pre-registered test (CI below zero on both datasets) fails for both formats, and for INT4 the two datasets point in opposite directions. FP8's interaction is inside ±0.004 on both datasets. INT4's is inside ±0.004 on NFCorpus and inside one point on SciFact, where the CI just reaches zero. Part of that SciFact value is INT4 alone scoring slightly above the baseline (+0.0010), a gain that doesn't repeat on the pruned cache.
 2. **Combining is the only way below 8 MiB per doc within one point.** At 6.27 MiB, pruning + INT4 is smaller than every single-method setting we measured. At nearly the same size (6.59 MiB), 25% pruning alone is worse by +0.059 [+0.036, +0.083] on SciFact and +0.019 [+0.011, +0.028] on NFCorpus (paired). The pre-registered frontier rule labels it "on the frontier", but only because no single method reaches this size, so there is nothing smaller to compare against.
 3. **Pruning on top of INT4 costs too little to measure.** Against INT4 alone: −0.0038 [−0.0117, +0.0034] and +0.0008 [−0.0029, +0.0047]. That is 3.17x to 4.21x for a cost the CIs can't separate from zero.
-4. **Pruning + FP8 isn't worth it.** At 9.91 MiB it is larger than INT4 KIVI alone and no better (INT4 minus combined: +0.0040 / +0.0011, CIs include zero). It beats 6 of the 7 smaller single-method settings but can't be separated from INT4 KIVI, so the frontier rule labels it "not separated". It is also measurably worse than pruning alone (about −0.0015 on both datasets), which is FP8's own cost showing up.
+4. **Pruning + FP8 isn't worth it for storage.** At 9.91 MiB it is larger than INT4 KIVI alone and no better (INT4 minus combined: +0.0040 / +0.0011, CIs include zero). It beats 6 of the 7 smaller single-method settings but can't be separated from INT4 KIVI, so the frontier rule labels it "not separated". It is also measurably worse than pruning alone (about −0.0015 on both datasets), which is FP8's own cost showing up. (It is, however, the fastest format to load from disk; see [section 7](#7-loading-a-stored-kv-from-disk-vs-recomputing-it).)
 5. **The order of the two steps matters for some formats.** Formats whose scales depend only on one token (INT8 per-token, KIVI values) give identical results either way. KIVI keys and FP8 scales are computed across tokens, so they change when tokens are removed first (checked in `tests/test_combined.py`). We prune first, because that is what gets stored.
 
 ### 6. Serving with vLLM
@@ -203,25 +205,89 @@ Traces 1 (same query, 20 docs) and 2 (same doc, 20 queries), concurrency 1/4/16 
 
 **Deviation from the pre-registration:** the prefix-cache gate (G3) was written for 16-token blocks. vLLM 0.34 chose 64, so G3 fails as written. At the actual block size it passes exactly on all 10 probes (cold request 0 tokens cached; second request exactly the 64-aligned document prefix).
 
+### 7. Loading a stored KV from disk vs recomputing it
+
+A disk tier for document KV is only worth having if loading a stored KV is faster than rebuilding it. We packed 1,000 documents (500 per dataset, seeded) in each of 8 formats on one RTX 4090 pod's container disk and timed the full path from file to a usable cache on the GPU:
+- **read:** the whole file into memory.
+- **parse:** safetensors header and tensors, on CPU.
+- **h2d:** host to GPU.
+- **decode:** dequantize and attach to the shared prefix on the GPU.
+
+**Cold** means the file was evicted from the page cache first (`posix_fadvise`), and a `mincore` check confirmed 0% of every file was resident before its cold read. **Warm** is an immediate second read of the same file. **Recompute** is the prefill of system + instruction + document at batch 1 on the same GPU, p50 34 ms. Every one of the 8,000 files decoded bit-exactly on both CPU and CUDA, and every file size matched its prediction. The rules were committed before the GPU run.
+
+| Format | MiB per doc | Cold p50 (p95), ms | Warm p50, ms | Read, ms | Decode, ms | Cold vs recompute |
+|---|---|---|---|---|---|---|
+| BF16 | 26.35 | 57.4 (64.4) | 42.7 | 34.2 | 0.8 | **1.67x** |
+| FP8 per-tensor | 13.18 | 21.7 (24.4) | 9.9 | 14.0 | 4.0 | 0.63x |
+| FP8 per-head | 13.18 | 21.6 (24.0) | 9.7 | 14.1 | 3.9 | 0.63x |
+| INT8 per-token | 13.38 | 21.6 (22.8) | 9.6 | 14.2 | 3.8 | 0.63x |
+| INT4 KIVI | 8.32 | 24.5 (27.5) | 16.7 | 9.0 | 13.1 | 0.71x |
+| INT4 per-token (diagnostic) | 8.24 | 22.5 (23.6) | 14.8 | 8.9 | 11.3 | 0.65x |
+| **Uniform 75% + FP8** | 9.89 | **17.0** (18.2) | 8.0 | 10.5 | 3.9 | **0.49x** |
+| Uniform 75% + INT4 KIVI | 6.26 | 21.5 (22.8) | 15.4 | 7.1 | 12.4 | 0.62x |
+
+Read and decode columns are cold p50s; sizes are the means of the 1,000 sampled docs. Full per-doc timings are in `results/disk/`, the summary in `results/metrics/disk.json`.
+
+#### What we learned
+
+1. **BF16 is slower to load than to recompute.** At 57 ms cold vs 34 ms recompute, storing uncompressed document KV on disk doesn't pay off for this model and document length.
+2. **Every compressed format loads faster than recompute,** at 0.49 to 0.71x. Compression decides whether a disk tier is worth having at all, not just how big it is.
+3. **This loader is copy-bound, not disk-bound.** For BF16, parsing takes 20 ms and even a warm read from RAM takes 18.5 ms: two full CPU copies of a 26 MB file. Halving the bytes (FP8, INT8) cuts the cold load 2.6x, not 2x.
+4. **The smallest format isn't the fastest.** INT4 reads 5 ms faster than FP8 and INT8 but spends 11 to 13 ms decoding (unfused PyTorch: nibble unpacking, group expansion, 28 layers of small ops), so it loads slower. Pruning + FP8 is the fastest load (17.0 ms) even though pruning + INT4 is the smallest file. A fused dequantization kernel would likely change this order (not tested).
+
+### 8. Length-matched retrain (ablation)
+
+The order-gate miss in [section 1](#1-document-first-ordering-q1) came with a hypothesis, written down before any BEIR result: the LoRA was trained on MS MARCO passages (median 77 tokens) but evaluated on BEIR documents (median 315 to 351, cut at 256), and doc-first, which reads the whole document before the query, might suffer more from that. To test it, both arms were retrained with the exact Phase 4 recipe on documents as long as BEIR's. The training script is a copy of the Phase 4 one that differs only in its training data and output paths, checked with `diff`. Each arm got one attempt, and the rules were committed before training.
+
+**Data:** MS MARCO v1 document ranking (the official files, sha256 recorded). Doc text = title + body, cut to the first 256 tokens. Positives were kept only if their labeled passage appears inside that window. Only 19.8% pass; most of the rest don't contain the passage in the first 3,000 characters at all. Negatives come from the official BM25 top 30, with the same group rules as Phase 4. That gives 12k train and 1k dev queries, with long word-sequence and URL leakage checks against both test sets. Doc-first training inputs are a median 334 tokens (Phase 4: 155; BEIR SciFact's mean doc-first prompt is also 334).
+
+nDCG@10 / MRR@10:
+
+| System | SciFact | NFCorpus |
+|---|---|---|
+| Original query-first | 0.7555 / 0.7345 | 0.3485 / 0.5662 |
+| Query-first LoRA, Phase 4 (passages) | 0.7617 / 0.7396 | 0.3504 / 0.5721 |
+| Document-first LoRA, Phase 4 (passages) | 0.7504 / 0.7239 | 0.3543 / 0.5879 |
+| Query-first LoRA, long documents | 0.7349 / 0.7057 | 0.3484 / 0.5767 |
+| Document-first LoRA, long documents | 0.7300 / 0.7017 | 0.3507 / 0.5873 |
+
+| Δ nDCG@10 [95% CI] | SciFact | NFCorpus |
+|---|---|---|
+| Doc-first − query-first, Phase 4 | −0.0113 [−0.0243, +0.0014] | +0.0039 [−0.0021, +0.0099] |
+| Doc-first − query-first, long documents (order gate) | −0.0049 [−0.0181, +0.0089] pass | +0.0023 [−0.0044, +0.0086] pass |
+| **Gap change** (long gap − Phase 4 gap; pre-registered test) | **+0.0063 [−0.0087, +0.0218], not shown** | −0.0016 [−0.0080, +0.0045], not shown |
+| Doc-first: long − Phase 4 | −0.0204 [−0.0336, −0.0080] | −0.0036 [−0.0091, +0.0017] |
+| Query-first: long − Phase 4 | −0.0267 [−0.0426, −0.0118] | −0.0020 [−0.0066, +0.0026] |
+| Query-first long − original | −0.0206 [−0.0344, −0.0079] (flag: > 0.01 below) | −0.0001 [−0.0054, +0.0053] |
+
+All CIs in this table use the same 10,000-resample paired bootstrap. The Phase 4 gap's CI here differs slightly from section 1's, which used 1,000 resamples.
+
+#### What we learned
+
+1. **The pre-registered answer is "not shown."** The doc-first gap on SciFact narrowed from −0.011 to −0.005 and the order gate now passes on both datasets, but the gap change's CI spans zero. The length hypothesis is neither supported nor ruled out.
+2. **The gate passes for the wrong reason.** Both arms got worse on SciFact (−0.020 and −0.027 vs Phase 4, CIs below zero), and the long-document query-first arm falls more than one point below the original model, which trips a pre-registered flag. NFCorpus barely moved.
+3. **The new data changed more than length.** Its negatives are much harder lexically: they contain 76% of the query terms vs 59%, and the hardest negative ties or beats the positive in 90% of groups vs 60%. The documents are raw web pages rather than curated passages, and the positives were filtered. Any of these could explain the drop, so this retrain can't isolate length. A cleaner test would lengthen the Phase 4 passages without changing their source or negatives.
+4. **The Phase 4 LoRA stays the model for every result in this repo.** It is better in absolute terms on both datasets.
+
 ## Limitations
 
 - **Truncation:** docs are cut at 256 tokens (71 to 77% are truncated), so absolute scores sit below full-length published numbers. Rerank depth is 20.
 - **Scope:** one model (0.6B), two datasets, one seed.
-- **The order gate misses by 0.0013 on SciFact** (see above). The LoRA was trained on short MS MARCO passages (median 77 tokens) and evaluated on longer BEIR docs.
+- **The order gate misses by 0.0013 on SciFact** (see above). The LoRA was trained on short MS MARCO passages (median 77 tokens) and evaluated on longer BEIR docs. The length-matched retrain (section 8) changed negatives, sources and labels along with length, and both of its arms lost quality on SciFact, so it doesn't settle the cause. One attempt per arm.
 - **Fake quant:** values are dequantized to bf16 before attention. Quality and storage are measured; quantized-attention speed is not.
 - **Post-RoPE keys:** keys are quantized after RoPE, because that's what is stored. Pre-RoPE quantization (KVQuant) may do better.
 - **Strict margin:** the ±0.002 margin is about 10x the measured noise. INT4 KIVI lands in "within 1 point" because its CI is wider than the margin (on SciFact, on the upside), not because of a measured loss.
 - **Shared prefix:** quality was measured with each doc's own copy of the shared prefix. Using one canonical copy, as the storage numbers assume, shifts scores by at most 0.048 log-odds (6x below the noise floor).
 - **Pruning:** importance comes only from the document's own attention (the query is never seen, by design), averaged over all heads and layers into one kept set shared by every layer. Learned or per-layer selection may do better. Random pruning uses one seed. The early-token finding is post hoc. Pruning storage is measured on packed BF16 files.
 - **Combined compression:** one pruning setting (uniform 75%, chosen by the Phase 6 rule) and two formats. The interaction CIs on SciFact are about ±0.004 wide, so a compounding effect smaller than that can't be ruled out. "Smallest point within one point" is relative to the settings measured here.
+- **Disk:** one pod's container disk and our own Python loader (two full CPU copies per file, pageable host memory, unfused INT4 dequantization). A zero-copy or GPU-direct loader and a fused kernel would change the absolute numbers and possibly the INT4 vs FP8 order. Recompute was measured for a 0.6B model at about 300 tokens; the balance depends on model size and document length.
 - **Hardware:** Mac timing comes from a fanless laptop and is only relative.
 - **Serving:** one rented RTX 4090, one run per configuration, vLLM 0.34 defaults (64-token blocks), a closed-loop replay of BEIR test queries with no arrival times, and FP8 KV without calibrated scales. The query-first serving baseline is the original model; the doc-first settings use the LoRA. These are benchmarks, not a production deployment.
 
 ## Roadmap
 
-- **Phase 8b:** cold-disk load benchmarks for the packed formats, a length-matched LoRA retrain, and optional serving follow-ups (16-token blocks, calibrated FP8 KV scales).
-- **Phase 9:** plots, final README, LoRA weights on Hugging Face.
-- **Follow-ups:** a pre-registered "keep the first N tokens" pruning arm, learned or per-layer token selection.
+- **Phase 9:** plots, final README, LoRA weights on Hugging Face; the results explorer gains pruning, combined compression, disk loading and the retrain.
+- **Follow-ups:** a pre-registered "keep the first N tokens" pruning arm; learned or per-layer token selection; a zero-copy loader and fused INT4 dequantization; 16-token blocks and calibrated FP8 KV scales in vLLM (planned for Phase 8, skipped to stay within budget); a retrain that changes only document length.
 
 ## Reproduce
 
@@ -255,6 +321,16 @@ python scripts/11b_vllm_gate.py --setting df
 python scripts/11_vllm_bench.py --setting df --traces t3 t1 t2 --concurrency 16 4 1
 ```
 
+Disk benchmark (GPU, training venv; about 1.9 h on an RTX 4090 because every file is exactness-checked) and the length-matched retrain (needs the four MS MARCO v1 document-ranking files in `data/msmarco_doc/`, about 8.9 GB):
+
+```bash
+python scripts/12_disk_bench.py
+python scripts/06e_build_train_data_long.py --pool 110000                     # Mac, ~5 min
+python scripts/06f_train_lora_long.py --order df --grad-ckpt --micro-groups 4  # GPU, ~65 min each, trains and merges
+python scripts/06f_train_lora_long.py --order qf --grad-ckpt --micro-groups 4
+python scripts/06g_eval_lora_long.py                                           # Mac, ~85 min
+```
+
 Summaries from the committed run files (the pruning summary also needs `09a`'s importance artifacts; the combined summary loads the model to check a sample of packed files):
 
 ```bash
@@ -276,12 +352,12 @@ Tests: `python tests/test_<name>.py` (plain asserts).
 src/marginkv/   config, data, retrieval (BM25), models (Qwen3, bge), kv (cache ops, sweep, quant, pack, prune, combined), serving (vLLM client), train (LoRA), eval
 scripts/        numbered pipeline steps
 tests/          parity, equality, quantizer, packing, pruning and combined-compression tests
-results/        committed JSON: candidates, scores, metrics, traces, vLLM runs
+results/        committed JSON: candidates, scores, metrics, traces, vLLM runs, disk benchmarks
 ```
 
 ## Credits
 
-Builds directly on HyperRAG (An, Cheng, Park, Jiang, 2025) and the LMCache line of work on KV reuse. Quantization follows KIVI (Liu et al., 2024). Pruning baselines follow H2O (Zhang et al., 2023) and StreamingLLM (Xiao et al., 2023). The training recipe follows RankLLaMA (Ma et al., 2023). Serving uses [vLLM](https://github.com/vllm-project/vllm). Model: [Qwen3-Reranker-0.6B](https://huggingface.co/Qwen/Qwen3-Reranker-0.6B). Data: [BEIR](https://github.com/beir-cellar/beir).
+Builds directly on HyperRAG (An, Cheng, Park, Jiang, 2025) and the LMCache line of work on KV reuse. Quantization follows KIVI (Liu et al., 2024). Pruning baselines follow H2O (Zhang et al., 2023) and StreamingLLM (Xiao et al., 2023). The load-vs-recompute framing follows CacheGen (Liu et al., 2024). The training recipe follows RankLLaMA (Ma et al., 2023). Serving uses [vLLM](https://github.com/vllm-project/vllm). Model: [Qwen3-Reranker-0.6B](https://huggingface.co/Qwen/Qwen3-Reranker-0.6B). Data: [BEIR](https://github.com/beir-cellar/beir), [MS MARCO](https://microsoft.github.io/msmarco/).
 
 ## License
 
