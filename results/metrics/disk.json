@@ -1,0 +1,956 @@
+{
+  "run_info": {
+    "timestamp_utc": "2026-11-28T21:25:32+00:00",
+    "git_commit": "b6751a47eae76fd7c640aae5c6db6a7195ff3527",
+    "git_dirty": true,
+    "python": "3.12.3",
+    "platform": "Linux x86_64",
+    "packages": {
+      "torch": "2.15.0",
+      "transformers": "5.23.0",
+      "tokenizers": "0.23.3",
+      "safetensors": "0.8.0",
+      "huggingface_hub": "2.4.0",
+      "bm25s": "0.3.16",
+      "PyStemmer": "3.1.0",
+      "pytrec-eval-terrier": "0.5.11",
+      "numpy": "2.4.6",
+      "pandas": "3.1.1"
+    }
+  },
+  "phase": "8b.1",
+  "rules": {
+    "phase": "8b.1",
+    "sample": "per dataset: shuffle the seam artifact's doc_order with random.Random(f'{seed}-disk-{ds}'), take the first per_ds (500); same docs for every arm; --smoke N takes the first N of the same shuffle",
+    "arms": {
+      "bf16": [
+        "none",
+        1.0,
+        "bf16"
+      ],
+      "fp8_tensor": [
+        "none",
+        1.0,
+        "fp8_tensor"
+      ],
+      "fp8_head": [
+        "none",
+        1.0,
+        "fp8_head"
+      ],
+      "int8_tok": [
+        "none",
+        1.0,
+        "int8_tok"
+      ],
+      "int4_kivi": [
+        "none",
+        1.0,
+        "int4_kivi"
+      ],
+      "int4_tok": [
+        "none",
+        1.0,
+        "int4_tok"
+      ],
+      "uniform_r75_fp8_tensor": [
+        "uniform",
+        0.75,
+        "fp8_tensor"
+      ],
+      "uniform_r75_int4_kivi": [
+        "uniform",
+        0.75,
+        "int4_kivi"
+      ]
+    },
+    "build": "doc KV built on the run device one doc at a time (build_doc_kvs, batch 1), moved to CPU; transform on CPU (quantize_doc, or uniform 75% prune then quantize via kv.combined); pack_doc; fsync",
+    "size_check": "file bytes == predicted_file_bytes(fmt, kept, shared_len, next_pos) == size on disk, every file; abort otherwise",
+    "exactness": {
+      "cpu": "pack.unpack_doc on CPU == transform output exactly (every checked file); abort otherwise",
+      "device": "stage-split decode on the run device == transform output exactly; mismatch is a flag (count and max abs diff recorded), no abort"
+    },
+    "cold": "fsync + posix_fadvise(DONTNEED) on each file after writing, again on every file before the timed pass; page-cache residency measured with mincore just before each cold read (Linux)",
+    "read_order": "one seeded shuffle of all sampled docs, random.Random(f'{seed}-disk-order'), same order for every arm",
+    "per_doc": "cold load, then immediately a warm load of the same file (paired)",
+    "stages": "read = whole-file read; parse = safetensors header + tensors on CPU; h2d = each tensor .to(device) from pageable memory, synced; decode = dequantize + concat with the on-device shared prefix, synced; total = sum",
+    "warmup": "the first `warmup` docs of the read order run cold + warm untimed, are evicted again, then timed in order",
+    "shared_prefix": "canonical shared prefix built once per dataset, kept on the device, not counted per doc",
+    "recompute": "write-phase build time per doc (prefill of system + instruction + doc, batch 1, synced), first `warmup` builds of each arm dropped, pooled over arms",
+    "report": "per arm, cold and warm: p50 / p95 / mean per stage and total; MB/s p50 (file bytes / total); cold total p50 / recompute p50",
+    "flags": {
+      "eviction": "mean residency before cold reads > 0.01 (unverified where mincore is unavailable)",
+      "device_exact": "any device decode mismatch"
+    },
+    "gates": null
+  },
+  "rules_sha256": "ae509cbd1d6bb87cdf4c446fcbe868cfdbbe9a3b39240ae817140e9819f6eacd",
+  "settings": {
+    "per_ds": 500,
+    "smoke": false,
+    "warmup": 8,
+    "check": -1,
+    "device": "cuda",
+    "dtype": "bfloat16",
+    "gpu": "NVIDIA GeForce RTX 4090",
+    "platform": "linux",
+    "eviction": "posix_fadvise",
+    "residency_check": "mincore",
+    "ram_bytes": 1082006315008,
+    "root": "/workspace/marginkv/artifacts/disk_bench",
+    "n_docs": 1000
+  },
+  "recompute_ms": {
+    "n": 7936,
+    "mean": 44.18231876946177,
+    "p50": 34.43931246874854,
+    "p95": 93.80269004032016
+  },
+  "arms": {
+    "bf16": {
+      "n": 1000,
+      "bytes_per_doc_mean": 27630739.544,
+      "doc_tokens_mean": 240.918,
+      "kept_mean": 240.918,
+      "mib_per_doc_mean": 26.35072664642334,
+      "cold": {
+        "read": {
+          "n": 1000,
+          "mean": 31.912905261,
+          "p50": 34.192532,
+          "p95": 38.3893925
+        },
+        "parse": {
+          "n": 1000,
+          "mean": 14.830275023,
+          "p50": 19.755641500000003,
+          "p95": 22.5086675
+        },
+        "h2d": {
+          "n": 1000,
+          "mean": 2.497058530105278,
+          "p50": 2.4440314737148583,
+          "p95": 3.2892274495679885
+        },
+        "decode": {
+          "n": 1000,
+          "mean": 0.8985961126163602,
+          "p50": 0.836312014143914,
+          "p95": 1.1628804553765801
+        },
+        "total": {
+          "n": 1000,
+          "mean": 50.13883492672164,
+          "p50": 57.37912152794108,
+          "p95": 64.36896352275883
+        }
+      },
+      "cold_mb_per_s_p50": 495.14860513301534,
+      "warm": {
+        "read": {
+          "n": 1000,
+          "mean": 14.162594997,
+          "p50": 18.492570999999998,
+          "p95": 21.471699499999996
+        },
+        "parse": {
+          "n": 1000,
+          "mean": 14.49725721,
+          "p50": 20.357754,
+          "p95": 22.9301595
+        },
+        "h2d": {
+          "n": 1000,
+          "mean": 2.484288160689175,
+          "p50": 2.439391508232802,
+          "p95": 3.1968895404133923
+        },
+        "decode": {
+          "n": 1000,
+          "mean": 0.8843930035363883,
+          "p50": 0.8325169910676777,
+          "p95": 1.1246279114857316
+        },
+        "total": {
+          "n": 1000,
+          "mean": 32.028533371225556,
+          "p50": 42.68631351930562,
+          "p95": 48.176481455520424
+        }
+      },
+      "warm_mb_per_s_p50": 690.5060963587238,
+      "resident_before_mean": 0.0,
+      "resident_before_max": 0.0,
+      "by_ds": {
+        "scifact": {
+          "n": 500,
+          "cold_total_p50": 56.56976448892611,
+          "warm_total_p50": 42.50576694784129
+        },
+        "nfcorpus": {
+          "n": 500,
+          "cold_total_p50": 58.00634993509057,
+          "warm_total_p50": 42.93861596620425
+        }
+      },
+      "build_ms": {
+        "n": 992,
+        "mean": 35.83776830466025,
+        "p50": 32.66197448829189,
+        "p95": 57.123635528841895
+      },
+      "checks": {
+        "cpu_checked": 1000,
+        "cpu_exact": 1000,
+        "device_checked": 1000,
+        "device_exact": 1000,
+        "device_max_abs": 0.0
+      },
+      "method": "none",
+      "retention": 1.0,
+      "format": "bf16",
+      "cold_over_recompute_p50": 1.6660936997510893,
+      "warm_over_recompute_p50": 1.2394647412906603
+    },
+    "fp8_tensor": {
+      "n": 1000,
+      "bytes_per_doc_mean": 13815801.112,
+      "doc_tokens_mean": 240.918,
+      "kept_mean": 240.918,
+      "mib_per_doc_mean": 13.175774681091308,
+      "cold": {
+        "read": {
+          "n": 1000,
+          "mean": 13.447514116999999,
+          "p50": 13.954094999999999,
+          "p95": 15.701308449999999
+        },
+        "parse": {
+          "n": 1000,
+          "mean": 2.0183945170000004,
+          "p50": 2.0169465,
+          "p95": 2.3774529999999996
+        },
+        "h2d": {
+          "n": 1000,
+          "mean": 1.617451817728579,
+          "p50": 1.6117584891617298,
+          "p95": 2.0394448831211776
+        },
+        "decode": {
+          "n": 1000,
+          "mean": 4.072881848434918,
+          "p50": 4.031217482406646,
+          "p95": 4.482342593837529
+        },
+        "total": {
+          "n": 1000,
+          "mean": 21.156242300163495,
+          "p50": 21.691115902883112,
+          "p95": 24.41770514771403
+        }
+      },
+      "cold_mb_per_s_p50": 665.1134960472494,
+      "warm": {
+        "read": {
+          "n": 1000,
+          "mean": 2.2922412,
+          "p50": 2.329215,
+          "p95": 2.59864895
+        },
+        "parse": {
+          "n": 1000,
+          "mean": 1.9127151530000002,
+          "p50": 1.937326,
+          "p95": 2.2266405
+        },
+        "h2d": {
+          "n": 1000,
+          "mean": 1.598639159812592,
+          "p50": 1.5982479671947658,
+          "p95": 1.9251380756031722
+        },
+        "decode": {
+          "n": 1000,
+          "mean": 4.062541261315346,
+          "p50": 4.017647530417889,
+          "p95": 4.304611042607576
+        },
+        "total": {
+          "n": 1000,
+          "mean": 9.86613677412794,
+          "p50": 9.937761965156437,
+          "p95": 11.451725882535232
+        }
+      },
+      "warm_mb_per_s_p50": 1442.998386367592,
+      "resident_before_mean": 0.0,
+      "resident_before_max": 0.0,
+      "by_ds": {
+        "scifact": {
+          "n": 500,
+          "cold_total_p50": 21.538666513097823,
+          "warm_total_p50": 9.914328038726806
+        },
+        "nfcorpus": {
+          "n": 500,
+          "cold_total_p50": 21.82825453630692,
+          "warm_total_p50": 9.952801988815693
+        }
+      },
+      "build_ms": {
+        "n": 992,
+        "mean": 45.630032187839404,
+        "p50": 36.82930301874876,
+        "p95": 96.1695627134759
+      },
+      "checks": {
+        "cpu_checked": 1000,
+        "cpu_exact": 1000,
+        "device_checked": 1000,
+        "device_exact": 1000,
+        "device_max_abs": 0.0
+      },
+      "method": "none",
+      "retention": 1.0,
+      "format": "fp8_tensor",
+      "cold_over_recompute_p50": 0.6298359156433917,
+      "warm_over_recompute_p50": 0.28855866313168466
+    },
+    "fp8_head": {
+      "n": 1000,
+      "bytes_per_doc_mean": 13816585.112,
+      "doc_tokens_mean": 240.918,
+      "kept_mean": 240.918,
+      "mib_per_doc_mean": 13.17652236175537,
+      "cold": {
+        "read": {
+          "n": 1000,
+          "mean": 13.488992698,
+          "p50": 14.1353355,
+          "p95": 15.216410999999999
+        },
+        "parse": {
+          "n": 1000,
+          "mean": 1.8867820860000002,
+          "p50": 1.8926725,
+          "p95": 2.205441
+        },
+        "h2d": {
+          "n": 1000,
+          "mean": 1.6181011002045125,
+          "p50": 1.606424048077315,
+          "p95": 2.08672855515033
+        },
+        "decode": {
+          "n": 1000,
+          "mean": 4.040402983198874,
+          "p50": 3.94582498120144,
+          "p95": 4.506259970366954
+        },
+        "total": {
+          "n": 1000,
+          "mean": 21.034278867403387,
+          "p50": 21.585457079188885,
+          "p95": 23.9824978785775
+        }
+      },
+      "cold_mb_per_s_p50": 665.3921073956906,
+      "warm": {
+        "read": {
+          "n": 1000,
+          "mean": 2.3452051430000003,
+          "p50": 2.3866104999999997,
+          "p95": 2.6573184999999993
+        },
+        "parse": {
+          "n": 1000,
+          "mean": 1.822275084,
+          "p50": 1.8553074999999999,
+          "p95": 2.1049260499999995
+        },
+        "h2d": {
+          "n": 1000,
+          "mean": 1.5935762815643102,
+          "p50": 1.591763983014971,
+          "p95": 1.8716670165304092
+        },
+        "decode": {
+          "n": 1000,
+          "mean": 4.003072764608078,
+          "p50": 3.948180063161999,
+          "p95": 4.407209996134043
+        },
+        "total": {
+          "n": 1000,
+          "mean": 9.764129273172388,
+          "p50": 9.687832038225263,
+          "p95": 11.802748025560193
+        }
+      },
+      "warm_mb_per_s_p50": 1453.6976010226304,
+      "resident_before_mean": 0.0,
+      "resident_before_max": 0.0,
+      "by_ds": {
+        "scifact": {
+          "n": 500,
+          "cold_total_p50": 21.217098434809266,
+          "warm_total_p50": 9.616908059179872
+        },
+        "nfcorpus": {
+          "n": 500,
+          "cold_total_p50": 21.996820477957876,
+          "warm_total_p50": 9.7974759714078
+        }
+      },
+      "build_ms": {
+        "n": 992,
+        "mean": 46.574976047028734,
+        "p50": 36.32099099922925,
+        "p95": 96.34036950301379
+      },
+      "checks": {
+        "cpu_checked": 1000,
+        "cpu_exact": 1000,
+        "device_checked": 1000,
+        "device_exact": 1000,
+        "device_max_abs": 0.0
+      },
+      "method": "none",
+      "retention": 1.0,
+      "format": "fp8_head",
+      "cold_over_recompute_p50": 0.6267679443013359,
+      "warm_over_recompute_p50": 0.28130155173731614
+    },
+    "int8_tok": {
+      "n": 1000,
+      "bytes_per_doc_mean": 14031566.928,
+      "doc_tokens_mean": 240.918,
+      "kept_mean": 240.918,
+      "mib_per_doc_mean": 13.381544998168945,
+      "cold": {
+        "read": {
+          "n": 1000,
+          "mean": 13.522574551,
+          "p50": 14.176779,
+          "p95": 15.1403755
+        },
+        "parse": {
+          "n": 1000,
+          "mean": 1.812146344,
+          "p50": 1.893078,
+          "p95": 2.0110609999999998
+        },
+        "h2d": {
+          "n": 1000,
+          "mean": 1.5564821428852156,
+          "p50": 1.5735540073364973,
+          "p95": 2.013073960551992
+        },
+        "decode": {
+          "n": 1000,
+          "mean": 3.8842018679715693,
+          "p50": 3.8367200177162886,
+          "p95": 4.069904476637021
+        },
+        "total": {
+          "n": 1000,
+          "mean": 20.775404905856785,
+          "p50": 21.566624941627772,
+          "p95": 22.836203825119632
+        }
+      },
+      "cold_mb_per_s_p50": 682.176186738933,
+      "warm": {
+        "read": {
+          "n": 1000,
+          "mean": 2.242535018,
+          "p50": 2.3617660000000003,
+          "p95": 2.437711
+        },
+        "parse": {
+          "n": 1000,
+          "mean": 1.747903252,
+          "p50": 1.855547,
+          "p95": 1.96212345
+        },
+        "h2d": {
+          "n": 1000,
+          "mean": 1.5324743513483554,
+          "p50": 1.5683784731663764,
+          "p95": 2.0343365205917507
+        },
+        "decode": {
+          "n": 1000,
+          "mean": 3.856468612095341,
+          "p50": 3.822374972514808,
+          "p95": 4.037596570560709
+        },
+        "total": {
+          "n": 1000,
+          "mean": 9.379381233443695,
+          "p50": 9.624561455872684,
+          "p95": 10.234224511337546
+        }
+      },
+      "warm_mb_per_s_p50": 1536.067000978761,
+      "resident_before_mean": 0.0,
+      "resident_before_max": 0.0,
+      "by_ds": {
+        "scifact": {
+          "n": 500,
+          "cold_total_p50": 21.35409990700063,
+          "warm_total_p50": 9.618916980315179
+        },
+        "nfcorpus": {
+          "n": 500,
+          "cold_total_p50": 21.803964012395888,
+          "warm_total_p50": 9.629221487939983
+        }
+      },
+      "build_ms": {
+        "n": 992,
+        "mean": 44.635692155181104,
+        "p50": 34.441088035237044,
+        "p95": 94.24434742541052
+      },
+      "checks": {
+        "cpu_checked": 1000,
+        "cpu_exact": 1000,
+        "device_checked": 1000,
+        "device_exact": 1000,
+        "device_max_abs": 0.0
+      },
+      "method": "none",
+      "retention": 1.0,
+      "format": "int8_tok",
+      "cold_over_recompute_p50": 0.6262211233513473,
+      "warm_over_recompute_p50": 0.27946439013863456
+    },
+    "int4_kivi": {
+      "n": 1000,
+      "bytes_per_doc_mean": 8720176.648,
+      "doc_tokens_mean": 240.918,
+      "kept_mean": 240.918,
+      "mib_per_doc_mean": 8.316208503723145,
+      "cold": {
+        "read": {
+          "n": 1000,
+          "mean": 8.679524498,
+          "p50": 8.967772,
+          "p95": 10.08029405
+        },
+        "parse": {
+          "n": 1000,
+          "mean": 1.159040958,
+          "p50": 1.0896910000000002,
+          "p95": 1.417921
+        },
+        "h2d": {
+          "n": 1000,
+          "mean": 1.1783033097162843,
+          "p50": 1.1816909536719322,
+          "p95": 1.3872520066797733
+        },
+        "decode": {
+          "n": 1000,
+          "mean": 13.393379198969342,
+          "p50": 13.127287442330271,
+          "p95": 14.974301983602345
+        },
+        "total": {
+          "n": 1000,
+          "mean": 24.410247964685624,
+          "p50": 24.48305051960364,
+          "p95": 27.45381192950418
+        }
+      },
+      "cold_mb_per_s_p50": 367.8806085430548,
+      "warm": {
+        "read": {
+          "n": 1000,
+          "mean": 1.450394136,
+          "p50": 1.4239600000000001,
+          "p95": 1.6969755499999999
+        },
+        "parse": {
+          "n": 1000,
+          "mean": 1.028512782,
+          "p50": 1.0197365,
+          "p95": 1.2662124499999998
+        },
+        "h2d": {
+          "n": 1000,
+          "mean": 1.1552462369436398,
+          "p50": 1.1662209872156382,
+          "p95": 1.3632590183988214
+        },
+        "decode": {
+          "n": 1000,
+          "mean": 13.391042103408836,
+          "p50": 13.08302249526605,
+          "p95": 14.98987702652812
+        },
+        "total": {
+          "n": 1000,
+          "mean": 17.025195258352475,
+          "p50": 16.71335003429526,
+          "p95": 19.353237452219282
+        }
+      },
+      "warm_mb_per_s_p50": 533.5041813526043,
+      "resident_before_mean": 0.0,
+      "resident_before_max": 0.0,
+      "by_ds": {
+        "scifact": {
+          "n": 500,
+          "cold_total_p50": 24.377241043357998,
+          "warm_total_p50": 16.695828484176275
+        },
+        "nfcorpus": {
+          "n": 500,
+          "cold_total_p50": 24.601821004329146,
+          "warm_total_p50": 16.73485896670422
+        }
+      },
+      "build_ms": {
+        "n": 992,
+        "mean": 46.98510460589351,
+        "p50": 36.88670543488115,
+        "p95": 90.37369107827544
+      },
+      "checks": {
+        "cpu_checked": 1000,
+        "cpu_exact": 1000,
+        "device_checked": 1000,
+        "device_exact": 1000,
+        "device_max_abs": 0.0
+      },
+      "method": "none",
+      "retention": 1.0,
+      "format": "int4_kivi",
+      "cold_over_recompute_p50": 0.7109041605235422,
+      "warm_over_recompute_p50": 0.48529859733586583
+    },
+    "int4_tok": {
+      "n": 1000,
+      "bytes_per_doc_mean": 8635156.288,
+      "doc_tokens_mean": 240.918,
+      "kept_mean": 240.918,
+      "mib_per_doc_mean": 8.235126770019532,
+      "cold": {
+        "read": {
+          "n": 1000,
+          "mean": 8.531614199,
+          "p50": 8.9047,
+          "p95": 9.613576
+        },
+        "parse": {
+          "n": 1000,
+          "mean": 1.066923357,
+          "p50": 1.0909304999999998,
+          "p95": 1.2687899499999997
+        },
+        "h2d": {
+          "n": 1000,
+          "mean": 1.1634243950247765,
+          "p50": 1.159530016593635,
+          "p95": 1.4939360378775746
+        },
+        "decode": {
+          "n": 1000,
+          "mean": 11.333546784124337,
+          "p50": 11.274735035840422,
+          "p95": 11.721807095455006
+        },
+        "total": {
+          "n": 1000,
+          "mean": 22.095508735149114,
+          "p50": 22.493140515475126,
+          "p95": 23.55152694043603
+        }
+      },
+      "cold_mb_per_s_p50": 402.6058194753731,
+      "warm": {
+        "read": {
+          "n": 1000,
+          "mean": 1.325817806,
+          "p50": 1.3982645,
+          "p95": 1.5213355
+        },
+        "parse": {
+          "n": 1000,
+          "mean": 0.9625825160000001,
+          "p50": 1.0248805,
+          "p95": 1.1319765499999999
+        },
+        "h2d": {
+          "n": 1000,
+          "mean": 1.1372955538099632,
+          "p50": 1.1454049381427467,
+          "p95": 1.473210600670427
+        },
+        "decode": {
+          "n": 1000,
+          "mean": 11.287163679604419,
+          "p50": 11.210205964744091,
+          "p95": 11.611330596497282
+        },
+        "total": {
+          "n": 1000,
+          "mean": 14.712859555414383,
+          "p50": 14.802961515130878,
+          "p95": 15.51352199958783
+        }
+      },
+      "warm_mb_per_s_p50": 613.6388784450148,
+      "resident_before_mean": 0.0,
+      "resident_before_max": 0.0,
+      "by_ds": {
+        "scifact": {
+          "n": 500,
+          "cold_total_p50": 22.395995565059515,
+          "warm_total_p50": 14.784166975480348
+        },
+        "nfcorpus": {
+          "n": 500,
+          "cold_total_p50": 22.59807602555302,
+          "warm_total_p50": 14.814600961829424
+        }
+      },
+      "build_ms": {
+        "n": 992,
+        "mean": 43.453253140121944,
+        "p50": 34.209275036118925,
+        "p95": 87.83525698818266
+      },
+      "checks": {
+        "cpu_checked": 1000,
+        "cpu_exact": 1000,
+        "device_checked": 1000,
+        "device_exact": 1000,
+        "device_max_abs": 0.0
+      },
+      "method": "none",
+      "retention": 1.0,
+      "format": "int4_tok",
+      "cold_over_recompute_p50": 0.6531239709238157,
+      "warm_over_recompute_p50": 0.42982744003857837
+    },
+    "uniform_r75_fp8_tensor": {
+      "n": 1000,
+      "bytes_per_doc_mean": 10372694.424,
+      "doc_tokens_mean": 240.918,
+      "kept_mean": 180.875,
+      "mib_per_doc_mean": 9.892172264099122,
+      "cold": {
+        "read": {
+          "n": 1000,
+          "mean": 10.356529219,
+          "p50": 10.488458,
+          "p95": 11.2503365
+        },
+        "parse": {
+          "n": 1000,
+          "mean": 1.273988609,
+          "p50": 1.3065449999999998,
+          "p95": 1.52138355
+        },
+        "h2d": {
+          "n": 1000,
+          "mean": 1.2300386595306918,
+          "p50": 1.2340250541456044,
+          "p95": 1.5688854968175292
+        },
+        "decode": {
+          "n": 1000,
+          "mean": 3.9507532722782344,
+          "p50": 3.8630739436484873,
+          "p95": 4.247778950957581
+        },
+        "total": {
+          "n": 1000,
+          "mean": 16.81130975980892,
+          "p50": 16.978907054080786,
+          "p95": 18.238777604267554
+        }
+      },
+      "cold_mb_per_s_p50": 640.7082207146873,
+      "warm": {
+        "read": {
+          "n": 1000,
+          "mean": 1.598398181,
+          "p50": 1.686658,
+          "p95": 1.8207174999999998
+        },
+        "parse": {
+          "n": 1000,
+          "mean": 1.188455503,
+          "p50": 1.2682699999999998,
+          "p95": 1.4299469999999999
+        },
+        "h2d": {
+          "n": 1000,
+          "mean": 1.1865262453211471,
+          "p50": 1.22178002493456,
+          "p95": 1.4924730639904737
+        },
+        "decode": {
+          "n": 1000,
+          "mean": 3.906512006302364,
+          "p50": 3.836653952021152,
+          "p95": 4.194747988367453
+        },
+        "total": {
+          "n": 1000,
+          "mean": 7.879891935623511,
+          "p50": 8.025467005212485,
+          "p95": 8.68560145221764
+        }
+      },
+      "warm_mb_per_s_p50": 1355.082073617989,
+      "resident_before_mean": 0.0,
+      "resident_before_max": 0.0,
+      "by_ds": {
+        "scifact": {
+          "n": 500,
+          "cold_total_p50": 16.87365205381021,
+          "warm_total_p50": 8.028362484629632
+        },
+        "nfcorpus": {
+          "n": 500,
+          "cold_total_p50": 17.09265091420898,
+          "warm_total_p50": 8.023652427791983
+        }
+      },
+      "build_ms": {
+        "n": 992,
+        "mean": 45.36837628808327,
+        "p50": 34.15158699499443,
+        "p95": 98.32023425842635
+      },
+      "checks": {
+        "cpu_checked": 1000,
+        "cpu_exact": 1000,
+        "device_checked": 1000,
+        "device_exact": 1000,
+        "device_max_abs": 0.0
+      },
+      "method": "uniform",
+      "retention": 0.75,
+      "format": "fp8_tensor",
+      "cold_over_recompute_p50": 0.4930094661293849,
+      "warm_over_recompute_p50": 0.23303214930597352
+    },
+    "uniform_r75_int4_kivi": {
+      "n": 1000,
+      "bytes_per_doc_mean": 6567815.68,
+      "doc_tokens_mean": 240.918,
+      "kept_mean": 180.875,
+      "mib_per_doc_mean": 6.26355712890625,
+      "cold": {
+        "read": {
+          "n": 1000,
+          "mean": 6.817667057,
+          "p50": 7.05288,
+          "p95": 7.7729740000000005
+        },
+        "parse": {
+          "n": 1000,
+          "mean": 0.9528956239999998,
+          "p50": 0.9047615,
+          "p95": 1.2561609999999999
+        },
+        "h2d": {
+          "n": 1000,
+          "mean": 0.9580239973729476,
+          "p50": 0.9583309874869883,
+          "p95": 1.1912674759514628
+        },
+        "decode": {
+          "n": 1000,
+          "mean": 12.358275742270052,
+          "p50": 12.40130205405876,
+          "p95": 13.014258036855608
+        },
+        "total": {
+          "n": 1000,
+          "mean": 21.086862420642998,
+          "p50": 21.49194849239105,
+          "p95": 22.789200996795504
+        }
+      },
+      "cold_mb_per_s_p50": 319.98925586975355,
+      "warm": {
+        "read": {
+          "n": 1000,
+          "mean": 1.1886061509999999,
+          "p50": 1.202485,
+          "p95": 1.4250200499999999
+        },
+        "parse": {
+          "n": 1000,
+          "mean": 0.846400917,
+          "p50": 0.8130965,
+          "p95": 1.14795
+        },
+        "h2d": {
+          "n": 1000,
+          "mean": 0.9250846346840262,
+          "p50": 0.9289560257457197,
+          "p95": 1.1122385447379202
+        },
+        "decode": {
+          "n": 1000,
+          "mean": 12.311336194747128,
+          "p50": 12.37661752384156,
+          "p95": 13.015339052071795
+        },
+        "total": {
+          "n": 1000,
+          "mean": 15.271427897431153,
+          "p50": 15.350765050051333,
+          "p95": 16.617247548984306
+        }
+      },
+      "warm_mb_per_s_p50": 442.06707889350525,
+      "resident_before_mean": 0.0,
+      "resident_before_max": 0.0,
+      "by_ds": {
+        "scifact": {
+          "n": 500,
+          "cold_total_p50": 21.419183525238125,
+          "warm_total_p50": 15.355535047979771
+        },
+        "nfcorpus": {
+          "n": 500,
+          "cold_total_p50": 21.526758052270857,
+          "warm_total_p50": 15.34944945635149
+        }
+      },
+      "build_ms": {
+        "n": 992,
+        "mean": 44.973347426885965,
+        "p50": 34.505830495618284,
+        "p95": 90.08013442507945
+      },
+      "checks": {
+        "cpu_checked": 1000,
+        "cpu_exact": 1000,
+        "device_checked": 1000,
+        "device_exact": 1000,
+        "device_max_abs": 0.0
+      },
+      "method": "uniform",
+      "retention": 0.75,
+      "format": "int4_kivi",
+      "cold_over_recompute_p50": 0.6240527743372812,
+      "warm_over_recompute_p50": 0.4457337835643834
+    }
+  },
+  "flags": {
+    "eviction": [],
+    "eviction_unverified": [],
+    "device_exact": []
+  }
+}
