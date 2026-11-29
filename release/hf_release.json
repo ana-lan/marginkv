@@ -137,5 +137,101 @@
       },
       "pass": true
     }
+  },
+  "run_info_upload": {
+    "timestamp_utc": "2026-11-29T21:55:43+00:00",
+    "git_commit": "d65d5cb984d1f8f83433cfcc0692bd4958521f77",
+    "git_dirty": false,
+    "python": "3.11.15",
+    "platform": "Darwin arm64",
+    "packages": {
+      "torch": "2.15.0",
+      "transformers": "5.23.0",
+      "tokenizers": "0.23.3",
+      "safetensors": "0.8.0",
+      "huggingface_hub": "2.4.0",
+      "bm25s": "0.3.16",
+      "PyStemmer": "3.1.0",
+      "pytrec-eval-terrier": "0.5.11",
+      "numpy": "2.4.6",
+      "pandas": "3.1.1"
+    }
+  },
+  "upload": {
+    "lora": {
+      "repo": "ana-lan/marginkv-qwen3-reranker-0.6b-docfirst-lora",
+      "uploaded_from_commit": "d65d5cb"
+    },
+    "merged": {
+      "repo": "ana-lan/marginkv-qwen3-reranker-0.6b-docfirst",
+      "uploaded_from_commit": "d65d5cb"
+    }
+  },
+  "run_info_verify": {
+    "timestamp_utc": "2026-11-29T22:00:08+00:00",
+    "git_commit": "d65d5cb984d1f8f83433cfcc0692bd4958521f77",
+    "git_dirty": true,
+    "python": "3.11.15",
+    "platform": "Darwin arm64",
+    "packages": {
+      "torch": "2.15.0",
+      "transformers": "5.23.0",
+      "tokenizers": "0.23.3",
+      "safetensors": "0.8.0",
+      "huggingface_hub": "2.4.0",
+      "bm25s": "0.3.16",
+      "PyStemmer": "3.1.0",
+      "pytrec-eval-terrier": "0.5.11",
+      "numpy": "2.4.6",
+      "pandas": "3.1.1"
+    }
+  },
+  "verify": {
+    "lora": {
+      "repo_commit": "6bd1023a71844c96f4628b64821ca6ddde71a110",
+      "files_match": true,
+      "mismatched_or_missing": [],
+      "extra_files": [
+        ".gitattributes"
+      ],
+      "snippet": {
+        "n_pairs": 16,
+        "ids_exact": 16,
+        "ids_mismatch_docs": [],
+        "dtype": "torch.float32",
+        "max_abs_vs_marginkv": 3.528594970703125e-05,
+        "max_abs_vs_frozen_mps_bf16": 0.21132802233886716,
+        "example": {
+          "qid": "1",
+          "doc": "18953920",
+          "snippet": -15.890031814575195,
+          "marginkv": -15.889996528625488
+        },
+        "pass": true
+      }
+    },
+    "merged": {
+      "repo_commit": "d58a09ed66246abdcee699707a39508642136eac",
+      "files_match": true,
+      "mismatched_or_missing": [],
+      "extra_files": [
+        ".gitattributes"
+      ],
+      "snippet": {
+        "n_pairs": 16,
+        "ids_exact": 16,
+        "ids_mismatch_docs": [],
+        "dtype": "torch.bfloat16",
+        "max_abs_vs_marginkv": 0.06176948547363281,
+        "max_abs_vs_frozen_mps_bf16": 0.12042400744628878,
+        "example": {
+          "qid": "1",
+          "doc": "18953920",
+          "snippet": -15.834063529968262,
+          "marginkv": -15.851542472839355
+        },
+        "pass": true
+      }
+    }
   }
 }
