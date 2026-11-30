@@ -12,7 +12,7 @@
 
 <p align="center"><b>Results explorer:</b> <a href="https://marginkv.vercel.app">marginkv.vercel.app</a> | <b>Model:</b> <a href="https://huggingface.co/ana-lan/marginkv-qwen3-reranker-0.6b-docfirst-lora">LoRA</a> · <a href="https://huggingface.co/ana-lan/marginkv-qwen3-reranker-0.6b-docfirst">merged</a></p>
 
-The explorer is an interactive view of the results; every number on it is read from `results/` by `scripts/14_export_app_data.py`.
+The explorer is an interactive view of the results: storage vs. quality for every format and pruning setting, a per-query explorer, the storage calculator, disk load vs. recompute, serving reuse, and the length-matched retrain. Every number on it is read from `results/` by `scripts/14_export_app_data.py`; the per-query data comes from `scripts/14b_export_explorer.py`, which checks each format's mean against the same metrics.
 
 A decoder-only reranker can read each document once and keep its KV cache "in the margins," then reuse it for every query that retrieves that document. This repo measures four things: what document-first scoring costs in ranking quality, how far the stored document KV can be compressed (fewer bits, fewer tokens, or both) before ranking quality drops, whether the reuse pays off when the reranker is served on real traffic, and whether loading a stored KV from disk beats recomputing it.
 
@@ -320,7 +320,6 @@ All CIs in this table use the same 10,000-resample paired bootstrap. The Phase 4
 
 ## Roadmap
 
-- **Explorer:** the results explorer is being extended with pruning, combined compression, disk loading and the retrain (same URL).
 - **Follow-ups:** a pre-registered "keep the first N tokens" pruning arm; learned or per-layer token selection; a zero-copy loader and fused INT4 dequantization; 16-token blocks and calibrated FP8 KV scales in vLLM (planned for Phase 8, skipped to stay within budget); a retrain that changes only document length.
 
 ## Reproduce
@@ -344,6 +343,7 @@ python scripts/09a_importance.py && python scripts/09_prune_sweep.py && python s
 python scripts/10_combined_sweep.py && python scripts/10b_combined_summary.py   # combined compression (~1 h on the Air)
 python scripts/11a_build_traces.py && python scripts/11c_gate_reference.py   # serving traces + gate reference
 python scripts/13_make_plots.py   # README figures (results/plots/)
+python scripts/14_export_app_data.py && python scripts/14b_export_explorer.py   # app data (app/data/, app/public/explorer/; 14b needs the p6/p7 tarballs unpacked)
 ```
 
 **Skipping doc-first training:** download the merged weights into the path every later script loads from; the scripts check `model.safetensors` against the sha256 in `marginkv_merge.json`. The query-first control (used by `06c` for the order gate) is not released and still needs training.
@@ -397,7 +397,7 @@ scripts/        numbered pipeline steps
 tests/          parity, equality, quantizer, packing, pruning and combined-compression tests
 results/        committed JSON: candidates, scores, metrics, traces, vLLM runs, disk benchmarks; plots/ holds the README figures
 release/        Hugging Face model cards and the release record
-app/            the results explorer (static Next.js site, reads app/data/ exported from results/)
+app/            the results explorer (static Next.js site, reads app/data/ and app/public/explorer/, exported from results/)
 ```
 
 ## Credits
